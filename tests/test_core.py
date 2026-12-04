@@ -130,3 +130,13 @@ def test_resolver_order_and_domains():
 ])
 def test_config_check_explains_mistakes(data, needle):
     assert any(needle in e for e in check(data))
+
+
+def test_a_contradicted_kind_is_labelled_on_the_map():
+    g = small_graph()
+    g.add("lab.jobs.report", "job", "report", "t")
+    g.rel("lab.jobs.report", "lab.db", "writes", "counts", "registry", verified="code", evidence="r.sh:3: SELECT",
+          kind_proof="contradicted")
+    finalize(g)
+    text = emit_model(to_json(g))
+    assert "'counts (kind contradicted)'" in text

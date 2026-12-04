@@ -1,6 +1,7 @@
 // Witnessmap specification: element and relationship kinds every generated model uses.
 // Edit freely; `witnessmap generate` refuses kinds that are not declared here.
 // Dashed lines are reserved: they mean a relation nobody has proven (attested or declared).
+// LikeC4 draws relations dashed by default, so every kind sets its own line.
 specification {
   element person {
     style {
@@ -72,23 +73,30 @@ specification {
     }
   }
 
-  relationship calls
+  relationship calls {
+    line solid
+  }
   relationship depends {
     line dotted
   }
   relationship routes {
+    line solid
     color sky
   }
   relationship llm {
+    line solid
     color secondary
   }
   relationship notifies {
+    line solid
     color green
   }
   relationship reads {
+    line solid
     color blue
   }
   relationship writes {
+    line solid
     color red
   }
   relationship syncs {

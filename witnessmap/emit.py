@@ -64,6 +64,8 @@ def _relation(r: dict) -> list[str]:
     title = r["title"] or r["kind"]
     if r["verified"] in TRUST_LABEL:
         title = f"{title} ({TRUST_LABEL[r['verified']]})"
+    elif r.get("kind_proof") == "contradicted":
+        title = f"{title} (kind contradicted)"
     out = [f"  {r['from']} -[{r['kind']}]-> {r['to']} {q(title)} {{", f"    #v_{r['verified']}"]
     if r["technology"]:
         out.append(f"    technology {q(r['technology'])}")
@@ -105,7 +107,8 @@ def emit_views(model: dict) -> str:
             continue
         eid = el["id"]
         out += [f"  view {eid.replace('.', '_')} of {eid} {{", f"    title {q(el['title'])}", "    include *",
-                f"    include {eid}.** -> *", f"    include * -> {eid}.**", "    exclude * where tag is #stopped", "  }"]
+                f"    include {eid}.**", f"    include {eid}.** -> *", f"    include * -> {eid}.**",
+                "    exclude * where tag is #stopped", "  }"]
     areas = sorted({t for el in model["elements"] for t in el["tags"] if t.startswith("area_")})
     for tag in areas:
         out += [f"  view {tag} {{", f"    title {q('Automations: ' + tag[5:].replace('_', ' '))}",

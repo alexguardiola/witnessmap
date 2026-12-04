@@ -175,7 +175,7 @@ def site(args) -> int:
         print(f"serving the map on http://localhost:{args.port} (Ctrl+C to stop)")
         return _docker([*user, "-p", f"127.0.0.1:{args.port}:5173", "-v", f"{ws}:/ws:ro", "-w", "/ws", LIKEC4_IMAGE,
                         "serve", "--listen", "0.0.0.0", "--port", "5173"])
-    dist = (Path(args.out) / "site").resolve()
+    dist = (Path(args.out) / ("site-single" if args.single_file else "site")).resolve()
     dist.mkdir(parents=True, exist_ok=True)
     code = _docker(["--network", "none", *user, "-v", f"{ws}:/ws:ro", "-v", f"{dist}:/out", "-w", "/ws", LIKEC4_IMAGE,
                     "build", "--base", "./", "--use-hash-history", "-t", "Witnessmap", "-o", "/out",
