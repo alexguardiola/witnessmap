@@ -9,6 +9,9 @@ Paths are relative to the config file. Every section is optional except `project
       compose: docker-compose.yml # Docker Compose file
       crontab: crontab.txt        # crontab in `crontab -l` format
       systemd: systemd/           # directory with .timer and .service units
+      caddyfile: Caddyfile        # reverse proxy routes (also `nginx: nginx.conf` or a conf.d directory;
+                                  # Traefik labels are read from the Compose file itself)
+      proxy: caddy                # optional: the Compose service that is the proxy, when the image does not say
       code_root: .                # where the code the jobs run lives (for the verifier)
       path_map: {/opt/lab: .}     # absolute paths in commands -> local copy of that code
   n8n:
@@ -17,6 +20,14 @@ Paths are relative to the config file. Every section is optional except `project
   powerplatform:
     inventory: powerplatform/inventory-*.json   # Resource Graph query pages
     connectors: powerplatform/connectors.json   # connector catalog (optional)
+  kubernetes:
+    manifests: k8s/*.yaml         # saved manifests or `kubectl get ... -o yaml`
+    cluster: cluster              # id of the cluster element
+  terraform:
+    state: infra/*.json           # `terraform show -json` or `tofu show -json` (state or plan)
+    id: infra                     # id of the root element
+  runtime: {jaeger: runtime/dependencies.json, names: {notes-api: lab.notes_api}}   # see runtime.py
+  health: {healthchecks: health/checks.json}                                       # see health.py
   endpoints: {"192.0.2.10:11434": gpu.ollama}  # host[:port] -> element id for URLs no other source names
   externals:
     telegram: {title: Telegram, domains: [api.telegram.org], description: ...}
@@ -36,10 +47,12 @@ Paths are relative to the config file. Every section is optional except `project
         - {to: telegram, kind: notifies, attest: "the helper script sends it"}
       touches_ignore: [{to: lab.api, reason: "health check only"}]
       verify_skip: "binary without source"   # optional: trust the touches, say why
+      expect: 1d                             # optional: how often it must run (health)
   hints:                          # code that names a target without a URL
     - {match: 'pg_dump', to: lab.db}
   accepted_drift: [{kind: touches_candidate, item: "lab.jobs.report -> lab.api", reason: "..."}]
-  invariants: {min_counts: {job: 2}, must_have: [{from: lab.jobs.backup, to: lab.db}], max_drop_pct: 30}
+  invariants: {min_counts: {job: 2}, must_have: [{from: lab.jobs.backup, to: lab.db}], max_drop_pct: 30,
+               min_fact_pct: 80, min_explained_pct: 70, max_blind_spots: 5}
 """
 from __future__ import annotations
 
@@ -49,10 +62,10 @@ from pathlib import Path
 
 import yaml
 
-from .model import NAME_RE, TRUST
+from .model import CLAIMS, NAME_RE
 
-TOP_KEYS = {"project", "hosts", "n8n", "powerplatform", "endpoints", "externals", "people", "elements",
-            "relations", "jobs", "hints", "accepted_drift", "invariants"}
+TOP_KEYS = {"project", "hosts", "n8n", "powerplatform", "kubernetes", "terraform", "runtime", "health", "endpoints",
+            "externals", "people", "elements", "relations", "jobs", "hints", "accepted_drift", "invariants"}
 
 
 class ConfigError(ValueError):
@@ -101,7 +114,8 @@ def load(path: str | Path) -> Config:
     return Config(path, data)
 
 
-MAPPINGS = ("hosts", "n8n", "powerplatform", "endpoints", "externals", "people", "elements", "jobs", "invariants")
+MAPPINGS = ("hosts", "n8n", "powerplatform", "kubernetes", "terraform", "runtime", "health", "endpoints", "externals",
+            "people", "elements", "jobs", "invariants")
 LISTS = ("relations", "hints", "accepted_drift")
 
 
@@ -136,7 +150,7 @@ def check(data: dict) -> list[str]:
         if not isinstance(rel, dict) or not all(rel.get(k) for k in ("from", "to", "kind")):
             errors.append(f"relations[{i}]: from, to and kind are required")
             continue
-        if rel.get("verified", "declared") not in TRUST[2:]:
+        if rel.get("verified", "declared") not in CLAIMS:
             errors.append(f"relations[{i}]: verified must be attested or declared (facts come from sources)")
         if rel.get("verified") == "attested" and not rel.get("reason"):
             errors.append(f"relations[{i}]: attested needs a reason")
@@ -175,6 +189,43 @@ def check(data: dict) -> list[str]:
                 errors.append(f"invariants.min_counts.{name}: must be a whole number")
     if inv.get("must_have") is not None and not isinstance(inv["must_have"], list):
         errors.append("invariants.must_have: must be a list")
-    if inv.get("max_drop_pct") is not None and not isinstance(inv["max_drop_pct"], (int, float)):
-        errors.append("invariants.max_drop_pct: must be a number")
+    for key in ("max_drop_pct", "min_fact_pct", "min_explained_pct", "max_blind_spots"):
+        if inv.get(key) is not None and (not isinstance(inv[key], (int, float)) or isinstance(inv[key], bool)):
+            errors.append(f"invariants.{key}: must be a number")
+    errors += _check_sources(section)
+    return errors
+
+
+def _check_sources(section) -> list[str]:
+    """Shape of the sections that only point at files; their contents are checked when they are read."""
+    errors = []
+    runtime = section("runtime", {})
+    known = {"jaeger", "prometheus", "prometheus_labels", "hubble", "edges", "names", "ignore", "window", "silent"}
+    if set(runtime) - known:
+        errors.append(f"runtime: unknown keys: {', '.join(sorted(set(runtime) - known))}")
+    labels = runtime.get("prometheus_labels")
+    if labels is not None and not (isinstance(labels, list) and len(labels) == 2 and all(isinstance(x, str) for x in labels)):
+        errors.append("runtime.prometheus_labels: must be two label names, caller first")
+    for name, key, kind in (("runtime", "names", dict), ("runtime", "ignore", list), ("health", "names", dict)):
+        value = section(name, {}).get(key)
+        if value is not None and not isinstance(value, kind):
+            errors.append(f"{name}.{key}: must be a {'mapping' if kind is dict else 'list'}")
+    for name, target in list((runtime.get("names") or {}).items()) if isinstance(runtime.get("names"), dict) else []:
+        if not _id_ok(target):
+            errors.append(f"runtime.names.{name}: {target!r} is not a valid element id")
+    health = section("health", {})
+    if set(health) - {"healthchecks", "runs", "names"}:
+        errors.append(f"health: unknown keys: {', '.join(sorted(set(health) - {'healthchecks', 'runs', 'names'}))}")
+    for name, required in (("kubernetes", "manifests"), ("terraform", "state")):
+        spec = section(name, None)
+        if spec is not None and not spec.get(required):
+            errors.append(f"{name}.{required}: a file pattern is required")
+    for name in ("kubernetes", "terraform"):
+        root = section(name, {}).get("cluster" if name == "kubernetes" else "id")
+        if root is not None and not NAME_RE.match(str(root)):
+            errors.append(f"{name}: the element id must use [a-z][a-z0-9_]*")
+    for job, spec in section("jobs", {}).items():
+        expect = spec.get("expect") if isinstance(spec, dict) else None
+        if expect is not None and not re.fullmatch(r"\s*\d+\s*[mhdw]\s*", str(expect)):
+            errors.append(f"jobs.{job}.expect: use a number and a unit, like 30m, 6h, 1d or 1w")
     return errors

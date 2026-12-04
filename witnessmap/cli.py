@@ -12,7 +12,7 @@ from pathlib import Path
 from . import __version__
 from .config import ConfigError, load
 from .emit import default_spec, spec_kinds, write_workspace
-from .model import FACTS, finalize, open_drift, to_json, validate_model
+from .model import FACTS, TRUST, finalize, open_drift, to_json, validate_model
 from .redact import leaked
 
 LIKEC4_IMAGE = "likec4/likec4:1.61.1@sha256:46331bc9925a48fea4e5c1cbe32cd92954038463868637dee6497b706e0960b5"
@@ -49,6 +49,7 @@ def _read_secrets(path: str | None) -> list[str]:
 
 
 def generate(args) -> int:
+    from . import coverage, health, runtime
     from .collectors import collect_all
     from .invariants import check_invariants
     from .verify import verify_jobs
@@ -61,7 +62,10 @@ def generate(args) -> int:
     collected = collect_all(cfg)
     g = collected.graph
     verify_jobs(g, collected.jobs, cfg.section("jobs", {}), collected.resolver, cfg.section("hints", []), collected.webhooks)
+    seen = runtime.collect(cfg, g, collected.resolver)
+    job_health = health.collect(cfg, g)
     finalize(g, cfg.section("accepted_drift", []))
+    coverage.compute(cfg, g, seen, job_health)
     model = to_json(g)
 
     previous_path = out / "model.json"
@@ -104,13 +108,49 @@ def generate(args) -> int:
 
 def _summary(model: dict) -> None:
     rels = model["relations"]
-    by_trust = {level: sum(1 for r in rels if r["verified"] == level) for level in ("config", "code", "attested", "declared")}
+    by_trust = {level: sum(1 for r in rels if r["verified"] == level) for level in TRUST}
     facts = sum(by_trust[level] for level in FACTS)
+    observed = f" + {by_trust['observed']} observed at runtime" if by_trust["observed"] else ""
     print(f"{len(model['elements'])} elements, {len(rels)} relations "
-          f"({facts} facts: {by_trust['config']} config + {by_trust['code']} seen in code; "
+          f"({facts} facts: {by_trust['config']} config + {by_trust['code']} seen in code{observed}; "
           f"{by_trust['attested']} attested, {by_trust['declared']} declared only)")
     drift = open_drift(model)
     print(f"{len(drift)} open drift" + (" (run `witnessmap drift`)" if drift else ""))
+    print(_runtime_line(model["coverage"].get("runtime")))
+    spots = len(model["blind_spots"])
+    print(f"{spots} blind spot{'' if spots == 1 else 's'}" + (" (run `witnessmap coverage`)" if spots else ""))
+
+
+def _runtime_line(seen: dict | None) -> str:
+    if not seen:
+        return "runtime: not measured (no runtime export configured)"
+    resolved = seen["explained"] + seen["unexplained"]
+    share = f" ({seen['explained_pct']:g}%)" if seen["explained_pct"] is not None else ""
+    return (f"runtime: the map explains {seen['explained']} of {resolved} observed edges{share}; "
+            f"{seen['unresolved']} unresolved; {seen['silent']} of {seen['checkable']} checkable relations silent")
+
+
+def coverage_cmd(args) -> int:
+    model = _load_model(args.out)
+    if args.json:
+        print(json.dumps({"coverage": model["coverage"], "blind_spots": model["blind_spots"]}, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    rels = model["coverage"]["relations"]
+    share = f"{rels['fact_pct']:g}%" if rels["fact_pct"] is not None else "n/a"
+    print(f"facts: {rels['facts']} of {rels['total']} relations ({share}): {rels['config']} config, {rels['code']} code, "
+          f"{rels['observed']} observed; {rels['attested']} attested, {rels['declared']} declared")
+    print(_runtime_line(model["coverage"].get("runtime")))
+    counts = model["coverage"].get("health")
+    print("health: " + (", ".join(f"{n} {state}" for state, n in counts.items() if n) or "no jobs" if counts is not None
+                        else "not measured (no run history configured)"))
+    failed = model["coverage"]["sources"]["failed"]
+    print(f"sources: {model['coverage']['sources']['ok']} read" + (f", {failed} failed" if failed else ""))
+    spots = model["blind_spots"]
+    print(f"\n{len(spots)} blind spot{'' if len(spots) == 1 else 's'}" + (":" if spots else ""))
+    width = max((len(b["kind"]) for b in spots), default=0)
+    for b in spots:
+        print(f"  {b['kind']:<{width}}  {b['item']}  ({b['detail']})")
+    return EXIT_OK
 
 
 def _load_model(out: str) -> dict:
@@ -147,7 +187,7 @@ def explain(args) -> int:
     print(f"{el['id']}  [{el['kind']}]  {el['title']}")
     if el["description"]:
         print(f"  {el['description']}")
-    mark = {"config": "config ", "code": "code   ", "attested": "attest ", "declared": "UNPROVEN"}
+    mark = {"config": "config ", "code": "code   ", "observed": "seen   ", "attested": "attest ", "declared": "UNPROVEN"}
     for direction, key, other in (("out", "from", "to"), ("in", "to", "from")):
         rels = [r for r in model["relations"] if r[key] == target or r[key].startswith(target + ".")]
         if not rels:
@@ -236,6 +276,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             p.add_argument("element")
         p.set_defaults(func=func)
+
+    p = sub.add_parser("coverage", help="show how much of the map is fact and what it cannot see")
+    p.add_argument("-o", "--out", default="out")
+    p.add_argument("--json", action="store_true", help="print the coverage block and the blind spots as JSON")
+    p.set_defaults(func=coverage_cmd)
 
     p = sub.add_parser("site", help="build the browsable LikeC4 site (or --serve it) with the pinned LikeC4 image")
     p.add_argument("-o", "--out", default="out")

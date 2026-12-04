@@ -1,20 +1,24 @@
 """The graph every collector fills, and model.json, the format everything else reads.
 
-model.json (schema_version 1):
-  schema_version  1
+model.json (schema_version 2):
+  schema_version  2
   generated       ISO 8601 time of the run
   sources         {name: {"ok": bool, "count": int, ...}} one entry per input
   elements[]      id, kind, title, parent, description, technology, tags[], metadata{}, links[], source
-  relations[]     from, to, kind, title, technology, source, evidence, verified, kind_proof
+  relations[]     from, to, kind, title, technology, source, evidence, verified, kind_proof, runtime
   drift[]         kind, item, detail, accepted (reason, or null while open)
+  coverage        how much of the map is fact, and how much of the observed traffic it explains (coverage.py)
+  blind_spots[]   kind, item, detail: what this run could not see
 
 Element ids are dotted paths (`host.service`); every part matches NAME_RE and `parent` is the id prefix.
 `verified` says how a relation is known:
   config    read from configuration (compose, a workflow export, an inventory)
   code      declared by a person and found in the code the job runs, with file:line evidence
+  observed  seen happening in a runtime export (traces, a service graph, network flows)
   attested  stated by a person, with a reason, and not seen in code
   declared  stated by a person and confirmed by nothing
-Only config and code count as facts; the other two are drawn dashed.
+Only config, code and observed count as facts; the other two are drawn dashed.
+`runtime` is null, or {"count", "last_seen", "source"} when a runtime export saw the relation.
 """
 from __future__ import annotations
 
@@ -22,10 +26,11 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-TRUST = ("config", "code", "attested", "declared")
-FACTS = frozenset({"config", "code"})
+TRUST = ("config", "code", "observed", "attested", "declared")
+FACTS = frozenset({"config", "code", "observed"})
+CLAIMS = ("attested", "declared")
 KIND_PROOFS = ("matched", "neutral", "indirect", "attested", "contradicted")
 # LikeC4 keywords cannot name an element; ident() suffixes them with "_" and validate_model refuses them.
 RESERVED = frozenset("""
@@ -61,6 +66,8 @@ class Graph:
     relations: list[dict] = field(default_factory=list)
     drift: list[dict] = field(default_factory=list)
     sources: dict[str, dict] = field(default_factory=dict)
+    coverage: dict = field(default_factory=dict)
+    blind_spots: list[dict] = field(default_factory=list)
 
     def add(self, element_id: str, kind: str, title: str, source: str, *, description: str = "",
             technology: str = "", tags=(), metadata: dict | None = None, links=()) -> dict:
@@ -98,7 +105,7 @@ class Graph:
                     r.update(verified=verified, evidence=evidence or r["evidence"], source=source)
                 return r
         r = {"from": src, "to": dst, "kind": kind, "title": title, "technology": technology, "source": source,
-             "evidence": evidence, "verified": verified, "kind_proof": kind_proof}
+             "evidence": evidence, "verified": verified, "kind_proof": kind_proof, "runtime": None}
         self.relations.append(r)
         return r
 
@@ -107,6 +114,12 @@ class Graph:
         entry = {"kind": kind, "item": item, "detail": detail, "accepted": None}
         if entry not in self.drift:
             self.drift.append(entry)
+
+    def blind(self, kind: str, item: str, detail: str = "") -> None:
+        """Record something this run could not see at all, as opposed to drift, which it saw and could not place."""
+        entry = {"kind": kind, "item": item, "detail": detail}
+        if entry not in self.blind_spots:
+            self.blind_spots.append(entry)
 
     def source(self, name: str, ok: bool, **info) -> None:
         self.sources[name] = {"ok": ok, **info}
@@ -140,6 +153,20 @@ def finalize(g: Graph, accepted: list[dict] | None = None) -> None:
                 d["accepted"] = rule["reason"]
 
 
+def relation_counts(relations: list[dict]) -> dict:
+    counts = {level: sum(1 for r in relations if r["verified"] == level) for level in TRUST}
+    facts = sum(counts[level] for level in FACTS)
+    total = len(relations)
+    return {"total": total, **counts, "facts": facts, "fact_pct": round(facts * 100 / total, 1) if total else None}
+
+
+def base_coverage(g: Graph) -> dict:
+    """What every model can say about itself; coverage.compute adds runtime, health and the blind spots."""
+    failed = sum(1 for info in g.sources.values() if not info.get("ok"))
+    return {"relations": relation_counts(g.relations), "runtime": None, "health": None,
+            "sources": {"ok": len(g.sources) - failed, "failed": failed}}
+
+
 def to_json(g: Graph, generated: str | None = None) -> dict:
     stamp = generated or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     return {
@@ -149,6 +176,8 @@ def to_json(g: Graph, generated: str | None = None) -> dict:
         "elements": [g.elements[k] for k in sorted(g.elements)],
         "relations": sorted(g.relations, key=lambda r: (r["from"], r["to"], r["kind"], r["title"])),
         "drift": sorted(g.drift, key=lambda d: (d["kind"], d["item"], d["detail"])),
+        "coverage": g.coverage or base_coverage(g),
+        "blind_spots": sorted(g.blind_spots, key=lambda b: (b["kind"], b["item"], b["detail"])),
     }
 
 
@@ -161,7 +190,7 @@ def validate_model(model: dict, element_kinds: set[str], relation_kinds: set[str
     errors: list[str] = []
     if model.get("schema_version") != SCHEMA_VERSION:
         errors.append(f"schema_version must be {SCHEMA_VERSION}")
-    for key in ("generated", "sources", "elements", "relations", "drift"):
+    for key in ("generated", "sources", "elements", "relations", "drift", "coverage", "blind_spots"):
         if key not in model:
             errors.append(f"missing key: {key}")
     if errors:
@@ -201,6 +230,17 @@ def validate_model(model: dict, element_kinds: set[str], relation_kinds: set[str
             errors.append(f"{label}: bad kind_proof {r.get('kind_proof')!r}")
         if not r.get("source"):
             errors.append(f"{label}: empty source")
+        seen = r.get("runtime")
+        if seen is not None and not (isinstance(seen, dict) and isinstance(seen.get("count"), int)
+                                     and isinstance(seen.get("last_seen"), str) and seen.get("source")):
+            errors.append(f"{label}: runtime must be null or {{count, last_seen, source}}")
+        if r.get("verified") == "observed" and not seen:
+            errors.append(f"{label}: an observed relation needs its runtime record")
+    if not isinstance(model["coverage"], dict) or "relations" not in model["coverage"]:
+        errors.append("coverage: missing the relations block")
+    for spot in model["blind_spots"]:
+        if not (isinstance(spot, dict) and spot.get("kind") and spot.get("item")):
+            errors.append("blind_spots: every entry needs kind and item")
     return errors
 
 
