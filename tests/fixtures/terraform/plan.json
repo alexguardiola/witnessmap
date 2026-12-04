@@ -1,0 +1,49 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.0",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {"address": "aws_db_instance.main", "mode": "managed", "type": "aws_db_instance", "name": "main",
+         "provider_name": "registry.terraform.io/hashicorp/aws", "values": {"password": "not-a-real-password"},
+         "sensitive_values": {"password": true}},
+        {"address": "aws_instance.app", "mode": "managed", "type": "aws_instance", "name": "app",
+         "provider_name": "registry.terraform.io/hashicorp/aws", "values": {}}
+      ],
+      "child_modules": [
+        {"address": "module.net",
+         "resources": [
+           {"address": "module.net.aws_subnet.a", "mode": "managed", "type": "aws_subnet", "name": "a",
+            "provider_name": "registry.terraform.io/hashicorp/aws", "values": {}},
+           {"address": "module.net.aws_lb.gw", "mode": "managed", "type": "aws_lb", "name": "gw",
+            "provider_name": "registry.terraform.io/hashicorp/aws", "values": {}}
+         ]}
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {"address": "aws_instance.app", "mode": "managed", "type": "aws_instance", "name": "app",
+         "expressions": {
+           "user_data": {"references": ["aws_db_instance.main.endpoint", "aws_db_instance.main", "var.size"]},
+           "tags": {"constant_value": {"a": "b"}},
+           "network": [{"subnet": {"references": ["module.net.subnet_id", "module.net"]}}],
+           "other": {"references": ["aws_missing.thing.id", "aws_missing.thing", "data.aws_ami.base.id"]}
+         }},
+        {"address": "data.aws_ami.base", "mode": "data", "type": "aws_ami", "name": "base", "expressions": {}}
+      ],
+      "module_calls": {
+        "net": {
+          "source": "./net",
+          "module": {
+            "resources": [
+              {"address": "aws_lb.gw", "mode": "managed", "type": "aws_lb", "name": "gw",
+               "expressions": {"subnets": {"references": ["aws_subnet.a.id", "aws_subnet.a"]}}}
+            ]
+          }
+        }
+      }
+    }
+  }
+}
