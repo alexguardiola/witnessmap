@@ -1,0 +1,143 @@
+"""witnessmap.yaml: what to read and what people know that no file says.
+
+Paths are relative to the config file. Every section is optional except `project`.
+
+  project: acorn-lab
+  hosts:                          # one top-level element per machine
+    lab:
+      title: Lab server
+      compose: docker-compose.yml # Docker Compose file
+      crontab: crontab.txt        # crontab in `crontab -l` format
+      systemd: systemd/           # directory with .timer and .service units
+      code_root: .                # where the code the jobs run lives (for the verifier)
+  n8n:
+    service: lab.n8n              # element id of the n8n service (from compose)
+    exports: n8n/*.json           # workflow exports (n8n export:workflow or the editor's download)
+  powerplatform:
+    inventory: powerplatform/inventory-*.json   # Resource Graph query pages
+    connectors: powerplatform/connectors.json   # connector catalog (optional)
+  endpoints: {"192.0.2.10:11434": gpu.ollama}  # host[:port] -> element id for URLs no other source names
+  externals:
+    telegram: {title: Telegram, domains: [api.telegram.org], description: ...}
+  people:
+    owner: {title: Owner, description: ...}
+  elements:                       # anything no source discovers
+    gpu: {kind: host, title: GPU box}
+    gpu.ollama: {kind: llmgateway, title: Ollama, tags: [llm]}
+  relations:                      # edges no source shows; say how you know
+    - {from: owner, to: lab.api, kind: calls, title: browser, verified: attested, reason: "I use it daily"}
+  jobs:                           # keyed by job element id (<host>.jobs.<name>)
+    lab.jobs.backup:
+      description: Nightly database dump
+      area: backups
+      touches:
+        - {to: lab.db, kind: reads}
+        - {to: telegram, kind: notifies, attest: "the helper script sends it"}
+      touches_ignore: [{to: lab.api, reason: "health check only"}]
+      verify_skip: "binary without source"   # optional: trust the touches, say why
+  hints:                          # code that names a target without a URL
+    - {match: 'pg_dump', to: lab.db}
+  accepted_drift: [{kind: touches_candidate, item: "lab.jobs.report -> lab.api", reason: "..."}]
+  invariants: {min_counts: {job: 2}, must_have: [{from: lab.jobs.backup, to: lab.db}], max_drop_pct: 30}
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from .model import NAME_RE, TRUST
+
+TOP_KEYS = {"project", "hosts", "n8n", "powerplatform", "endpoints", "externals", "people", "elements",
+            "relations", "jobs", "hints", "accepted_drift", "invariants"}
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass
+class Config:
+    path: Path
+    data: dict = field(default_factory=dict)
+
+    @property
+    def root(self) -> Path:
+        return self.path.parent
+
+    @property
+    def project(self) -> str:
+        return self.data["project"]
+
+    def section(self, name: str, default=None):
+        value = self.data.get(name)
+        return default if value is None else value
+
+    def resolve_path(self, value: str) -> Path:
+        return (self.root / value).resolve()
+
+    def glob(self, pattern: str) -> list[Path]:
+        return sorted(self.root.glob(pattern))
+
+
+def _id_ok(value: str) -> bool:
+    return bool(value) and all(NAME_RE.match(part) for part in str(value).split("."))
+
+
+def load(path: str | Path) -> Config:
+    path = Path(path).resolve()
+    if not path.is_file():
+        raise ConfigError(f"no config at {path} (create one with `witnessmap init`)")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path.name}: invalid YAML: {exc}") from exc
+    errors = check(data)
+    if errors:
+        raise ConfigError(f"{path.name}:\n  " + "\n  ".join(errors))
+    return Config(path, data)
+
+
+def check(data: dict) -> list[str]:
+    """Shape errors a person can fix; collectors trust a config that passes."""
+    errors = []
+    if not isinstance(data, dict):
+        return ["the config must be a mapping"]
+    unknown = set(data) - TOP_KEYS
+    if unknown:
+        errors.append(f"unknown keys: {', '.join(sorted(unknown))}")
+    if not data.get("project") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]*", str(data.get("project"))):
+        errors.append("project: a short name is required (letters, digits, space, _ . -)")
+    for name in (data.get("hosts") or {}):
+        if not NAME_RE.match(str(name)):
+            errors.append(f"hosts.{name}: use [a-z][a-z0-9_]*")
+    for group in ("externals", "people", "elements"):
+        for name, spec in (data.get(group) or {}).items():
+            if not _id_ok(name):
+                errors.append(f"{group}.{name}: not a valid id")
+            if group == "elements" and not (isinstance(spec, dict) and spec.get("kind") and spec.get("title")):
+                errors.append(f"elements.{name}: kind and title are required")
+    for i, rel in enumerate(data.get("relations") or []):
+        if not isinstance(rel, dict) or not all(rel.get(k) for k in ("from", "to", "kind")):
+            errors.append(f"relations[{i}]: from, to and kind are required")
+            continue
+        if rel.get("verified", "declared") not in TRUST[2:]:
+            errors.append(f"relations[{i}]: verified must be attested or declared (facts come from sources)")
+        if rel.get("verified") == "attested" and not rel.get("reason"):
+            errors.append(f"relations[{i}]: attested needs a reason")
+    for job, spec in (data.get("jobs") or {}).items():
+        if not _id_ok(job):
+            errors.append(f"jobs.{job}: not a valid id")
+        for j, touch in enumerate((spec or {}).get("touches") or []):
+            if not isinstance(touch, dict) or not touch.get("to") or not touch.get("kind"):
+                errors.append(f"jobs.{job}.touches[{j}]: to and kind are required")
+    for i, hint in enumerate(data.get("hints") or []):
+        try:
+            re.compile(str((hint or {}).get("match", "")))
+        except re.error as exc:
+            errors.append(f"hints[{i}]: bad regex: {exc}")
+        if not (hint or {}).get("match") or not (hint or {}).get("to"):
+            errors.append(f"hints[{i}]: match and to are required")
+    return errors

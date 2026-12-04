@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "witnessmap"
+version = "0.1.0"
+description = "Generated C4 maps of your services and automations, where every arrow carries its proof."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Àlex Guardiola" }]
+dependencies = ["PyYAML>=6.0"]
+keywords = ["c4", "architecture", "likec4", "automation", "n8n", "power-platform", "mcp"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Environment :: Console",
+  "Topic :: Software Development :: Documentation",
+  "Topic :: System :: Systems Administration",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+witnessmap = "witnessmap.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/alexguardiola/witnessmap"
+
+[tool.setuptools.packages.find]
+include = ["witnessmap*"]
+
+[tool.setuptools.package-data]
+witnessmap = ["spec.c4"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

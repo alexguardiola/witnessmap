@@ -1,0 +1,97 @@
+// Witnessmap specification: element and relationship kinds every generated model uses.
+// Edit freely; `witnessmap generate` refuses kinds that are not declared here.
+// Dashed lines are reserved: they mean a relation nobody has proven (attested or declared).
+specification {
+  element person {
+    style {
+      shape person
+      color green
+    }
+  }
+  element external {
+    style {
+      color gray
+    }
+  }
+  element host {
+    style {
+      color indigo
+      opacity 10%
+    }
+  }
+  element group {
+    style {
+      color slate
+      opacity 5%
+      border dashed
+    }
+  }
+  element service
+  element proxy {
+    style {
+      color sky
+    }
+  }
+  element platform {
+    style {
+      color amber
+      opacity 10%
+    }
+  }
+  element workflow {
+    style {
+      color amber
+      shape component
+    }
+  }
+  element job {
+    style {
+      color muted
+      shape component
+    }
+  }
+  element agent {
+    style {
+      color red
+    }
+  }
+  element mcp {
+    style {
+      color secondary
+      shape component
+    }
+  }
+  element llmgateway {
+    style {
+      color secondary
+    }
+  }
+  element datastore {
+    style {
+      shape storage
+    }
+  }
+
+  relationship calls
+  relationship depends {
+    line dotted
+  }
+  relationship routes {
+    color sky
+  }
+  relationship llm {
+    color secondary
+  }
+  relationship notifies {
+    color green
+  }
+  relationship reads {
+    color blue
+  }
+  relationship writes {
+    color red
+  }
+  relationship syncs {
+    line dotted
+  }
+}

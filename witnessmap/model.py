@@ -1,0 +1,206 @@
+"""The graph every collector fills, and model.json, the format everything else reads.
+
+model.json (schema_version 1):
+  schema_version  1
+  generated       ISO 8601 time of the run
+  sources         {name: {"ok": bool, "count": int, ...}} one entry per input
+  elements[]      id, kind, title, parent, description, technology, tags[], metadata{}, links[], source
+  relations[]     from, to, kind, title, technology, source, evidence, verified, kind_proof
+  drift[]         kind, item, detail, accepted (reason, or null while open)
+
+Element ids are dotted paths (`host.service`); every part matches NAME_RE and `parent` is the id prefix.
+`verified` says how a relation is known:
+  config    read from configuration (compose, a workflow export, an inventory)
+  code      declared by a person and found in the code the job runs, with file:line evidence
+  attested  stated by a person, with a reason, and not seen in code
+  declared  stated by a person and confirmed by nothing
+Only config and code count as facts; the other two are drawn dashed.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+SCHEMA_VERSION = 1
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+TRUST = ("config", "code", "attested", "declared")
+FACTS = frozenset({"config", "code"})
+KIND_PROOFS = ("matched", "neutral", "indirect", "attested", "contradicted")
+
+
+def ident(text: str) -> str:
+    """Turn any name into one id part: lowercase, [a-z0-9_], starting with a letter."""
+    slug = re.sub(r"[^a-z0-9]+", "_", str(text).lower()).strip("_")
+    if not slug:
+        return "x"
+    return slug if slug[0].isalpha() else f"x_{slug}"
+
+
+def parent_of(element_id: str) -> str | None:
+    return element_id.rsplit(".", 1)[0] if "." in element_id else None
+
+
+def is_within(inner: str, outer: str) -> bool:
+    """True when `inner` is `outer` or one of its descendants."""
+    return inner == outer or inner.startswith(outer + ".")
+
+
+@dataclass
+class Graph:
+    elements: dict[str, dict] = field(default_factory=dict)
+    relations: list[dict] = field(default_factory=list)
+    drift: list[dict] = field(default_factory=list)
+    sources: dict[str, dict] = field(default_factory=dict)
+
+    def add(self, element_id: str, kind: str, title: str, source: str, *, description: str = "",
+            technology: str = "", tags=(), metadata: dict | None = None, links=()) -> dict:
+        """Add an element, or merge into the one with the same id (tags and links unite, empty fields fill)."""
+        el = self.elements.get(element_id)
+        if el is None:
+            el = self.elements[element_id] = {
+                "id": element_id, "kind": kind, "title": title, "parent": parent_of(element_id),
+                "description": description, "technology": technology, "tags": [], "metadata": {},
+                "links": [], "source": source,
+            }
+        else:
+            for key, value in (("description", description), ("technology", technology), ("title", title)):
+                if value and not el[key]:
+                    el[key] = value
+        for tag in tags:
+            if tag not in el["tags"]:
+                el["tags"].append(tag)
+        for link in links:
+            if link not in el["links"]:
+                el["links"].append(link)
+        el["metadata"].update({k: v for k, v in (metadata or {}).items() if v is not None})
+        return el
+
+    def rel(self, src: str, dst: str, kind: str, title: str, source: str, *, technology: str = "",
+            evidence: str = "", verified: str = "config", kind_proof: str | None = None) -> dict | None:
+        """Add a relation. Self-edges and empty ends are ignored; the same edge twice keeps the stronger trust."""
+        if not src or not dst or src == dst:
+            return None
+        if verified not in TRUST:
+            raise ValueError(f"verified must be one of {TRUST}, got {verified!r}")
+        for r in self.relations:
+            if (r["from"], r["to"], r["kind"], r["title"]) == (src, dst, kind, title):
+                if TRUST.index(verified) < TRUST.index(r["verified"]):
+                    r.update(verified=verified, evidence=evidence or r["evidence"], source=source)
+                return r
+        r = {"from": src, "to": dst, "kind": kind, "title": title, "technology": technology, "source": source,
+             "evidence": evidence, "verified": verified, "kind_proof": kind_proof}
+        self.relations.append(r)
+        return r
+
+    def note(self, kind: str, item: str, detail: str = "") -> None:
+        """Record something the map could not place. Nothing is ever dropped silently."""
+        entry = {"kind": kind, "item": item, "detail": detail, "accepted": None}
+        if entry not in self.drift:
+            self.drift.append(entry)
+
+    def source(self, name: str, ok: bool, **info) -> None:
+        self.sources[name] = {"ok": ok, **info}
+
+
+def finalize(g: Graph, accepted: list[dict] | None = None) -> None:
+    """Close the graph: create missing parents, drop edges that cannot be drawn, mark accepted drift."""
+    for element_id in list(g.elements):
+        parent = parent_of(element_id)
+        while parent and parent not in g.elements:
+            g.add(parent, "group", parent.rsplit(".", 1)[-1].replace("_", " "), "finalize")
+            parent = parent_of(parent)
+    kept = []
+    for r in g.relations:
+        missing = [end for end in (r["from"], r["to"]) if end not in g.elements]
+        if missing:
+            g.note("relation_to_unknown_element", f"{r['from']} -> {r['to']}", f"unknown: {', '.join(missing)}")
+        elif is_within(r["from"], r["to"]) or is_within(r["to"], r["from"]):
+            g.note("relation_parent_child", f"{r['from']} -> {r['to']}", "a parent and its child cannot be linked")
+        else:
+            kept.append(r)
+    g.relations = kept
+    for rule in accepted or []:
+        hits = [d for d in g.drift if d["kind"] == rule.get("kind") and d["item"] == rule.get("item")]
+        if not rule.get("reason"):
+            g.note("accepted_without_reason", f"{rule.get('kind')}: {rule.get('item')}", "every accepted drift needs a reason")
+        elif not hits:
+            g.note("accepted_drift_stale", f"{rule.get('kind')}: {rule.get('item')}", "nothing matches it any more")
+        for d in hits:
+            if rule.get("reason"):
+                d["accepted"] = rule["reason"]
+
+
+def to_json(g: Graph, generated: str | None = None) -> dict:
+    stamp = generated or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "generated": stamp,
+        "sources": dict(sorted(g.sources.items())),
+        "elements": [g.elements[k] for k in sorted(g.elements)],
+        "relations": sorted(g.relations, key=lambda r: (r["from"], r["to"], r["kind"], r["title"])),
+        "drift": sorted(g.drift, key=lambda d: (d["kind"], d["item"], d["detail"])),
+    }
+
+
+def open_drift(model: dict) -> list[dict]:
+    return [d for d in model["drift"] if not d.get("accepted")]
+
+
+def validate_model(model: dict, element_kinds: set[str], relation_kinds: set[str]) -> list[str]:
+    """Every structural rule of model.json; an empty list means the model can be published."""
+    errors: list[str] = []
+    if model.get("schema_version") != SCHEMA_VERSION:
+        errors.append(f"schema_version must be {SCHEMA_VERSION}")
+    for key in ("generated", "sources", "elements", "relations", "drift"):
+        if key not in model:
+            errors.append(f"missing key: {key}")
+    if errors:
+        return errors
+    ids = set()
+    for el in model["elements"]:
+        eid = el.get("id", "")
+        if eid in ids:
+            errors.append(f"duplicate element id: {eid}")
+        ids.add(eid)
+        if not eid or not all(NAME_RE.match(part) for part in eid.split(".")):
+            errors.append(f"bad element id: {eid!r}")
+        if el.get("parent") != parent_of(eid):
+            errors.append(f"{eid}: parent must be {parent_of(eid)!r}")
+        if el.get("kind") not in element_kinds:
+            errors.append(f"{eid}: unknown element kind {el.get('kind')!r}")
+        if not el.get("source"):
+            errors.append(f"{eid}: empty source")
+        for tag in el.get("tags", []):
+            if not NAME_RE.match(tag):
+                errors.append(f"{eid}: bad tag {tag!r}")
+        for key, value in el.get("metadata", {}).items():
+            if not isinstance(value, (str, int, float, bool)):
+                errors.append(f"{eid}: metadata {key} must be a scalar")
+    for r in model["relations"]:
+        label = f"{r.get('from')} -> {r.get('to')}"
+        for end in ("from", "to"):
+            if r.get(end) not in ids:
+                errors.append(f"{label}: unknown {end} element")
+        if r.get("kind") not in relation_kinds:
+            errors.append(f"{label}: unknown relation kind {r.get('kind')!r}")
+        if r.get("verified") not in TRUST:
+            errors.append(f"{label}: verified must be one of {', '.join(TRUST)}")
+        if r.get("kind_proof") not in (None, *KIND_PROOFS):
+            errors.append(f"{label}: bad kind_proof {r.get('kind_proof')!r}")
+        if not r.get("source"):
+            errors.append(f"{label}: empty source")
+    return errors
+
+
+@dataclass
+class Job:
+    """A scheduled job found by a collector; the verifier reads the code its commands run."""
+    id: str                # element id: <host>.jobs.<name>
+    host: str
+    name: str
+    trigger: str           # "cron" or "timer"
+    schedule: str
+    commands: list[str]    # crontab command or the service's ExecStart lines, as written
+    enabled: bool
+    code_root: str         # directory the job's relative paths and ~ resolve against
