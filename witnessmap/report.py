@@ -229,7 +229,8 @@ def _figures(cov: dict | None, facts: int, total: int, drift: int, accepted: int
         run = cov["runtime"]
         fig2 = (f'<div class="fig"><div class="n">{_pct(run.get("explained_pct"))}</div>'
                 '<p class="l">of observed traffic is explained</p>'
-                f'<p class="s">{run.get("explained", 0)} of {run.get("edges", 0)} observed edges match the map</p></div>')
+                f'<p class="s">{int(run.get("explained") or 0)} of {int(run.get("explained") or 0) + int(run.get("unexplained") or 0)} '
+                f'observed edges between known elements match the map</p></div>')
     klass = " alert" if drift else ""
     sub = f"{accepted} accepted, not counted" if accepted else "none accepted"
     fig3 = (f'<div class="fig{klass}"><div class="n">{drift}</div><p class="l">open drift</p><p class="s">{sub}</p></div>')

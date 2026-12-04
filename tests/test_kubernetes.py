@@ -312,3 +312,24 @@ def test_two_thousand_documents_are_fast(tmp_path):
     g, _, _ = run(tmp_path)
     assert time.time() - start < 10
     assert len([e for e in g.elements.values() if e["kind"] == "service"]) == 1000
+
+
+def test_a_yaml_error_never_quotes_the_file_and_a_bare_value_is_not_reported(tmp_path):
+    import json as _json
+    from witnessmap.cli import main
+    (tmp_path / "k8s").mkdir()
+    (tmp_path / "witnessmap.yaml").write_text("project: p\nkubernetes: {manifests: 'k8s/*.yaml'}\ninvariants: {sources_nonempty: false}\n")
+    (tmp_path / "k8s" / "a.yaml").write_text('kind: Secret\ndata: "x not-a-real-password-123456\n')
+    assert main(["generate", "-c", str(tmp_path / "witnessmap.yaml"), "-o", str(tmp_path / "out")]) == 2
+    out = (tmp_path / "out" / "model.json").read_text() + (tmp_path / "out" / "report.html").read_text()
+    assert "not-a-real" not in out and "invalid YAML at line" in _json.loads((tmp_path / "out" / "model.json").read_text())["sources"]["kubernetes"]["error"]
+
+    (tmp_path / "k8s" / "a.yaml").write_text(
+        "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: app}\nspec:\n  template:\n    spec:\n      containers:\n"
+        "        - name: app\n          image: ghcr.io/example/app:1\n          env:\n"
+        "            - {name: LICENSE_SERVICE, value: not-a-real-password-123456}\n"
+        "            - {name: QUEUE_HOST, value: 'queue.internal.example.net:5672'}\n")
+    assert main(["generate", "-c", str(tmp_path / "witnessmap.yaml"), "-o", str(tmp_path / "out")]) == 0
+    model = _json.loads((tmp_path / "out" / "model.json").read_text())
+    assert "not-a-real" not in _json.dumps(model)
+    assert [d["detail"] for d in model["drift"] if d["kind"] == "unresolved_env_url"] == ["queue.internal.example.net:5672"]

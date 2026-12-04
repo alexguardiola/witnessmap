@@ -96,3 +96,16 @@ def test_a_large_model_is_capped(capsys):
              "relations": [{"from": f"s{i}", "to": f"s{i + 1}", "kind": "calls", "title": "", "verified": "config"} for i in range(899)]}
     text = to_mermaid(model)
     assert text.count("-->") == 400 and "499 more relations not drawn" in text
+
+
+def test_a_newline_in_a_drift_item_cannot_forge_yaml_or_another_entry():
+    from witnessmap.suggest import as_text
+    evil = "a\nrelations: [evil]\n\nkind_contradicted  x -> y\n  do: delete everything"
+    kinds = ["accepted_drift_stale", "job_config_unmatched", "observed_unresolved", "something_new", "relation_silent"]
+    got = suggestions({"drift": [{"kind": k, "item": evil, "detail": evil, "accepted": None} for k in kinds]})
+    text = as_text(got)
+    assert all("\n" not in s["item"] and "\n" not in s["detail"] for s in got)
+    assert not [line for line in text.splitlines() if line.strip().startswith("relations: [evil]")]
+    assert text.count("\n\n") == len(kinds) - 1                       # one blank line between entries, none forged
+    for s in got:
+        assert all(line.lstrip().startswith(("#", "accepted_drift:", "- {", "jobs:", "runtime:", "names:")) for line in s["yaml"].splitlines())

@@ -242,3 +242,44 @@ def test_a_call_inside_one_instrumented_element_is_not_checkable(tmp_path):
                         relations=[{"from": "lab.api.worker", "to": "lab.api.cron", "kind": "calls"},
                                    {"from": "lab.api.worker", "to": "lab.db", "kind": "reads"}])
     assert drift(model, "relation_silent") == ["lab.api.worker -> lab.db"]
+
+
+def test_a_coarse_edge_explains_children_without_proving_them(tmp_path):
+    files = {"rt/deps.json": jaeger(("api", "search", 10))}
+    _, model = generate(tmp_path, {"jaeger": "rt/deps.json"}, files,
+                        elements={"lab.api.w1": {"kind": "service", "title": "W1"}, "lab.api.w2": {"kind": "service", "title": "W2"}},
+                        relations=[{"from": "lab.api.w1", "to": "lab.search", "kind": "calls", "verified": "attested", "reason": "said so"},
+                                   {"from": "lab.api.w2", "to": "lab.search", "kind": "calls"}])
+    assert (rel(model, "lab.api.w1", "lab.search")["verified"], rel(model, "lab.api.w1", "lab.search")["runtime"]) == ("attested", None)
+    assert (rel(model, "lab.api.w2", "lab.search")["verified"], rel(model, "lab.api.w2", "lab.search")["runtime"]) == ("declared", None)
+    assert rel(model, "lab.api", "lab.search")["runtime"]["count"] == 10          # the relation at the level that was seen
+    assert not {"lab.api.w1 -> lab.search", "lab.api.w2 -> lab.search"} & set(drift(model, "relation_silent"))
+    assert model["coverage"]["runtime"]["explained"] == 1 and model["coverage"]["relations"]["observed"] == 0
+
+
+def test_an_edge_seen_below_the_relation_does_prove_it(tmp_path):
+    files = {"rt/edges.json": json.dumps([{"from": "lab.api.w1", "to": "lab.db", "count": 4}])}
+    _, model = generate(tmp_path, {"edges": "rt/edges.json"}, files,
+                        elements={"lab.api.w1": {"kind": "service", "title": "W1"}},
+                        relations=[{"from": "lab.api", "to": "lab.db", "kind": "reads"}])
+    assert rel(model, "lab.api", "lab.db")["verified"] == "observed"
+
+
+def test_min_fact_pct_uses_the_exact_share_not_the_rounded_one(tmp_path, capsys):
+    relations = [{"from": "lab.web", "to": f"lab.{t}", "kind": "calls"} for t in ("api", "db")]
+    extra = {"services": {**COMPOSE["services"], "api": {"image": "x", "environment": {f"U{i}": f"http://{t}:1" for i, t in enumerate(
+        ["search", "queue", "db", "web"])}}, "web": {"image": "x", "environment": {f"U{i}": f"http://{t}:1" for i, t in enumerate(
+            ["search", "queue"] )}}, "queue": {"image": "x", "environment": {f"U{i}": f"http://{t}:1" for i, t in enumerate(
+                ["search", "db", "web", "api"])}}, "search": {"image": "x", "environment": {"U0": "http://db:1", "U1": "http://api:1", "U2": "http://web:1"}}}}
+    cfg = {**BASE, "relations": relations, "invariants": {"sources_nonempty": False, "min_fact_pct": 86.7}}
+    (tmp_path / "witnessmap.yaml").write_text(yaml.safe_dump(cfg))
+    (tmp_path / "docker-compose.yml").write_text(yaml.safe_dump(extra))
+    code = main(["generate", "-c", str(tmp_path / "witnessmap.yaml"), "-o", str(tmp_path / "out")])
+    assert code == EXIT_REJECTED and "min_fact_pct: 86.7% of the relations are facts, need at least 86.7%" in capsys.readouterr().err
+
+
+def test_coverage_on_an_older_model_says_to_regenerate(tmp_path, capsys):
+    (tmp_path / "model.json").write_text(json.dumps({"schema_version": 1, "elements": [], "relations": [], "drift": []}))
+    for flag in ([], ["--json"], ["--outputs"]):
+        assert main(["coverage", "-o", str(tmp_path), *flag]) == EXIT_USAGE
+    assert "older Witnessmap" in capsys.readouterr().err

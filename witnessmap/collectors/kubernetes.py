@@ -247,7 +247,8 @@ class Collector:
     def link(self, eid: str, obj: Obj, key: str, hostport: str, url: str) -> None:
         target = self.lookup(hostport, obj.ns) if hostport not in ("no host", "unparseable URL") else None
         if target is None:
-            self.g.note("unresolved_env_url", f"{eid}.{key}", hostport)
+            if url or re.search(r":\d+$|\.", hostport):
+                self.g.note("unresolved_env_url", f"{eid}.{key}", hostport)
         elif not is_within(target, eid) and not is_within(eid, target):
             llm = url and is_model_call(url, self.g.elements.get(target, {}).get("tags", []))
             self.g.rel(eid, target, "llm" if llm else "calls", key, "kubernetes",
