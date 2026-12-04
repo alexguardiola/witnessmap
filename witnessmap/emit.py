@@ -99,16 +99,24 @@ def emit_tags(model: dict) -> str:
 
 
 def emit_views(model: dict) -> str:
-    """A landscape, one view per top-level element with children, and one per automation area."""
+    """A landscape, one view per element with children on the first two levels, and one per automation area."""
     tree = _children(model)
     out = [GENERATED, "views {", "  view index {", "    title 'Landscape'", "    include *", "  }"]
-    for el in tree.get(None, []):
+    top = tree.get(None, [])
+    second = [child for el in top for child in tree.get(el["id"], [])]
+    for el in top + second:
         if not tree.get(el["id"]):
             continue
         eid = el["id"]
+        inside = lambda x: x == eid or x.startswith(eid + ".")
+        # Named one by one: otherwise LikeC4 collapses neighbours that share a parent into that parent.
+        neighbours = sorted({r["to"] if inside(r["from"]) else r["from"] for r in model["relations"]
+                             if inside(r["from"]) != inside(r["to"])})
         out += [f"  view {eid.replace('.', '_')} of {eid} {{", f"    title {q(el['title'])}", "    include *",
-                f"    include {eid}.**", f"    include {eid}.** -> *", f"    include * -> {eid}.**",
-                "    exclude * where tag is #stopped", "  }"]
+                f"    include {eid}.**", f"    include {eid}.** -> *", f"    include * -> {eid}.**"]
+        if neighbours:
+            out.append(f"    include {', '.join(neighbours)}")
+        out += ["    exclude * where tag is #stopped", "  }"]
     areas = sorted({t for el in model["elements"] for t in el["tags"] if t.startswith("area_")})
     for tag in areas:
         out += [f"  view {tag} {{", f"    title {q('Automations: ' + tag[5:].replace('_', ' '))}",

@@ -140,3 +140,26 @@ def test_a_contradicted_kind_is_labelled_on_the_map():
     finalize(g)
     text = emit_model(to_json(g))
     assert "'counts (kind contradicted)'" in text
+
+
+def test_second_level_groups_get_their_own_focused_view():
+    g = small_graph()
+    g.add("lab.jobs.backup", "job", "backup", "t")
+    g.add("lab.jobs.report", "job", "report", "t")
+    finalize(g)
+    views = emit_views(to_json(g))
+    assert "view lab_jobs of lab.jobs" in views
+    assert "view lab_api of lab.api" not in views
+
+
+def test_scoped_views_name_each_outside_neighbour_so_it_is_not_collapsed():
+    g = small_graph()
+    g.add("lab.jobs.backup", "job", "backup", "t")
+    g.add("lab.jobs.report", "job", "report", "t")
+    g.add("cloud", "external", "Cloud", "t")
+    g.add("cloud.bucket", "datastore", "Bucket", "t")
+    g.rel("lab.jobs.backup", "cloud.bucket", "writes", "upload", "t")
+    finalize(g)
+    views = emit_views(to_json(g))
+    jobs_view = views.split("view lab_jobs of lab.jobs")[1].split("\n  }")[0]
+    assert "include cloud.bucket, lab.db" in jobs_view or "include cloud.bucket" in jobs_view
