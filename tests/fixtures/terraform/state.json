@@ -1,0 +1,72 @@
+{
+  "format_version": "1.0",
+  "terraform_version": "1.9.0",
+  "values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_db_instance.main", "mode": "managed", "type": "aws_db_instance", "name": "main",
+          "provider_name": "registry.terraform.io/hashicorp/aws", "schema_version": 2,
+          "values": {"endpoint": "db.example.com:5432", "address": "db.example.com", "password": "not-a-real-password",
+                     "connection_string": "Server=db.example.com;Database=app;Uid=app;Pwd=not-a-real-password"},
+          "sensitive_values": {"password": true, "connection_string": true}
+        },
+        {
+          "address": "aws_instance.web[0]", "mode": "managed", "type": "aws_instance", "name": "web", "index": 0,
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {"private_ip": "192.0.2.10", "public_ip": "198.51.100.7"},
+          "sensitive_values": {"public_ip": true},
+          "depends_on": ["aws_db_instance.main", "data.aws_ami.base", "aws_missing.nowhere"]
+        },
+        {
+          "address": "aws_instance.web[1]", "mode": "managed", "type": "aws_instance", "name": "web", "index": 1,
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {"private_ip": "192.0.2.11"}, "sensitive_values": {},
+          "depends_on": ["aws_db_instance.main"]
+        },
+        {
+          "address": "data.aws_ami.base", "mode": "data", "type": "aws_ami", "name": "base",
+          "provider_name": "registry.terraform.io/hashicorp/aws", "values": {"id": "ami-not-real"}
+        },
+        {
+          "address": "aws_lb.front", "mode": "managed", "type": "aws_lb", "name": "front",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "values": {"dns_name": "front.example.com"}, "sensitive_values": {},
+          "depends_on": ["aws_instance.web", "module.net.aws_subnet.a"]
+        },
+        {
+          "address": "example_widget.odd", "mode": "ephemeral", "type": "example_widget", "name": "odd",
+          "provider_name": "registry.example.com/acme/example", "values": {}
+        }
+      ],
+      "child_modules": [
+        {
+          "address": "module.net",
+          "resources": [
+            {
+              "address": "module.net.aws_subnet.a", "mode": "managed", "type": "aws_subnet", "name": "a",
+              "provider_name": "registry.terraform.io/hashicorp/aws", "values": {}, "sensitive_values": {}
+            },
+            {
+              "address": "module.net.aws_s3_bucket.logs[\"audit\"]", "mode": "managed", "type": "aws_s3_bucket",
+              "name": "logs", "index": "audit", "provider_name": "registry.terraform.io/hashicorp/aws",
+              "values": {"bucket_regional_domain_name": "audit.s3.example.com"}, "sensitive_values": {}
+            }
+          ],
+          "child_modules": [
+            {
+              "address": "module.net.module.deep",
+              "resources": [
+                {
+                  "address": "module.net.module.deep.aws_sqs_queue.q", "mode": "managed", "type": "aws_sqs_queue",
+                  "name": "q", "provider_name": "registry.terraform.io/hashicorp/aws", "values": {},
+                  "depends_on": ["module.net.aws_subnet.a"]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
