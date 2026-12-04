@@ -76,13 +76,16 @@ def generate(args) -> int:
     problems += check_invariants(model, cfg.section("invariants", {}), previous)
     secrets = _read_secrets(args.secrets_file)
     text = json.dumps(model, ensure_ascii=False)
-    problems += [f"a value from {args.secrets_file} (line {i + 1} of the non-URL values) appears in the model"
+    problems += [f"value #{i + 1} of {args.secrets_file} (counting only values of 12+ characters that are not URLs) appears in the model"
                  for i in leaked(text, secrets)]
 
     out.mkdir(parents=True, exist_ok=True)
     if problems:
-        (out / "rejected.json").write_text(json.dumps(model, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        print("model rejected; the published map is unchanged:", file=sys.stderr)
+        # Only the reasons: the rejected model itself may hold the very secret that got it rejected.
+        report = {"generated": model["generated"], "problems": problems}
+        (out / "rejected.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        kept = "the published map is unchanged" if previous_path.exists() else "nothing was published"
+        print(f"model rejected; {kept}:", file=sys.stderr)
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
         return EXIT_REJECTED
@@ -123,12 +126,13 @@ def drift(args) -> int:
     if not entries:
         print("no open drift")
         return EXIT_OK
+    status = EXIT_STRICT if args.strict and open_drift(model) else EXIT_OK
     width = max(len(d["kind"]) for d in entries)
     for d in entries:
-        status = f"  [accepted: {d['accepted']}]" if d.get("accepted") else ""
+        accepted = f"  [accepted: {d['accepted']}]" if d.get("accepted") else ""
         detail = f"  ({d['detail']})" if d["detail"] else ""
-        print(f"{d['kind']:<{width}}  {d['item']}{detail}{status}")
-    return EXIT_OK
+        print(f"{d['kind']:<{width}}  {d['item']}{detail}{accepted}")
+    return status
 
 
 def explain(args) -> int:
@@ -228,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("-o", "--out", default="out")
         if name == "drift":
             p.add_argument("--all", action="store_true", help="include accepted drift")
+            p.add_argument("--strict", action="store_true", help="exit 1 when there is open drift")
         else:
             p.add_argument("element")
         p.set_defaults(func=func)
@@ -246,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except ConfigError as exc:
+    except (ConfigError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
 

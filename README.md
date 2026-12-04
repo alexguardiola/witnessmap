@@ -33,7 +33,7 @@ When the code and the documentation disagree, you get **drift** instead of a pre
 ## Features
 
 - **Generated, never drawn.** Collectors for Docker Compose, crontab, systemd timers, n8n workflow exports and the Power Platform inventory. Run it daily and the map follows the systems.
-- **A verifier that reads the code.** For each scheduled job it follows the command into shell scripts and Python imports, finds the URLs, containers and webhook calls it really makes, and checks every declared relation against them. Evidence is quoted as `file:line`, with secrets redacted.
+- **A verifier that reads the code.** For each scheduled job it follows the command into shell scripts and Python imports, finds the URLs, containers and webhook calls it really makes, and checks every declared relation against them. Evidence is quoted as `file:line` (`command:1` when it is the job's own command line), with secrets redacted.
 - **Kind proof.** A job that says it *writes* a database but only runs `SELECT` is flagged `kind_contradicted`.
 - **Honest failure.** Invariants (minimum counts, must-have relations, no sudden mass disappearance), a secrets gate and a schema check. A model that fails any of them is rejected and the last good map stays published.
 - **A browsable site and an MCP server.** The output is a [LikeC4](https://likec4.dev) workspace: build a static site, or let an agent query the map through LikeC4's own MCP server.
@@ -116,13 +116,19 @@ flowchart LR
 | `touches_candidate` | the code reaches something the config does not declare |
 | `kind_contradicted` | the code shows a different kind (declared *writes*, code only reads) |
 | `attest_now_proven` | an attested relation is now visible in code: you can drop the `attest` |
+| `touches_ignore_stale`, `missing_reason` | an ignore that matches nothing, or has no reason |
 | `job_without_touches` | a job nobody documented (use `touches: []` for "touches nothing") |
 | `job_code_not_found` | the command reaches no readable file; check `path_map` |
+| `job_config_unmatched` | `witnessmap.yaml` describes a job no source found |
+| `timer_without_service`, `unparsed_cron_line` | a systemd timer whose service is missing, or a crontab line that could not be read |
 | `unresolved_url`, `unresolved_env_url` | a host no element owns; add it to `endpoints` or `externals` |
-| `touches_ignore_stale`, `missing_reason` | an ignore that matches nothing, or has no reason |
-| `connector_operations_not_reported` | Power Platform lists a connector with no operations (documented for tabular connectors) |
-| `inventory_truncated`, `unknown_resource_type` | an incomplete or unexpected Power Platform export |
-| `accepted_drift_stale` | an accepted entry that no longer matches anything |
+| `unresolved_depends_on`, `unparsed_compose_service` | a Compose `depends_on` to an unknown service, or a service that could not be read |
+| `unresolved_workflow`, `duplicate_webhook_path` | an n8n sub-workflow call to an unknown workflow, or two workflows on the same webhook path |
+| `connector_methods_unknown` | a Power Platform operation the connector catalog does not describe |
+| `connector_operations_not_reported` | a connector listed with no operations (documented for tabular connectors) |
+| `inventory_truncated`, `unknown_resource_type`, `resource_without_environment` | an incomplete or unexpected Power Platform export |
+| `relation_to_unknown_element`, `relation_parent_child` | a relation that cannot be drawn: an unknown end, or a parent linked to its own child |
+| `accepted_drift_stale`, `accepted_without_reason` | an accepted entry that matches nothing, or has no reason |
 
 Accept drift you understand, with a reason: `accepted_drift: [{kind, item, reason}]`. `witnessmap drift --all` shows accepted entries too.
 </details>
@@ -133,7 +139,7 @@ Accept drift you understand, with a reason: `accepted_drift: [{kind, item, reaso
 | Code | `generate` |
 |---|---|
 | 0 | published |
-| 1 | published, open drift, and `--strict` was given |
+| 1 | published, open drift, and `--strict` was given (`witnessmap drift --strict` does the same on an existing map) |
 | 2 | published, but a source failed and your invariants allow it |
 | 3 | rejected: schema, invariant or secrets gate; the previous `model.json` is untouched |
 | 64 | usage or configuration error |
@@ -178,9 +184,9 @@ Witnessmap reads the [Power Platform inventory](https://learn.microsoft.com/powe
   <img src="docs/img/view-power-platform.png" alt="LikeC4 view of a Finance environment: three cloud flows with red write arrows and blue read arrows to individual connectors such as SharePoint, Approvals, Teams, SQL Server and Dataverse" width="100%">
 </p>
 
-[`examples/example-co`](examples/example-co) is a fictional company in that format. To map yours, export the inventory pages with the [inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api) (`POST {PowerPlatformAPI}/resourcequery/resources/query`, following `skipToken`) or the preview `pac resource-query query-resources` command, save each page as JSON, and point `powerplatform.inventory` at them. Export the `microsoft.powerplatformconnector/connectors` records to a file for `powerplatform.connectors`.
+[`examples/example-co`](examples/example-co) is a fictional company in that format. To map yours, export the inventory pages with the [inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api) (`POST {PowerPlatformAPI}/resourcequery/resources/query?api-version=2024-10-01`, following `skipToken`) or the preview `pac resource-query query-resources` command, save each page as JSON, and point `powerplatform.inventory` at them. Export the `microsoft.powerplatformconnector/connectors` records to a file for `powerplatform.connectors`.
 
-Owner, creator and modifier fields are never read, so the map holds no personal data. Two limits come from the inventory itself: built-in actions (HTTP, control, data operations) are not listed, and tabular connectors bound as data sources report no operations.
+Owner, creator and modifier fields are never read, so the map holds no personal data. Two limits come from the inventory itself: built-in actions (HTTP, control, data operations) are not listed, and tabular connectors bound as data sources report no operations. Environment groups and Power Pages sites are not mapped yet; they show up as `unknown_resource_type` drift.
 
 ## For agents (MCP)
 
@@ -206,8 +212,8 @@ On a desktop (Ryzen 7 7800X3D, Python 3.12): `witnessmap generate` takes about 0
 ## Security notes
 
 - Witnessmap only reads. It runs nothing from your jobs and needs no credentials.
-- Evidence lines are redacted (query strings, webhook paths, bearer and basic credentials, `token=`/`password=`-style values, long random strings) and capped at 120 characters.
-- `--secrets-file .env` blocks publishing if any value of 12+ characters from that file appears anywhere in the model; only the line number is reported.
+- Evidence lines are redacted (credentials inside URLs, query strings, webhook paths, `Authorization` headers, `curl -u`, `auth=(…)`, `token=`/`password=`-style values including names like `DB_PASSWORD`, long random strings) and capped at 120 characters.
+- `--secrets-file .env` blocks publishing if any value of 12+ characters from that file appears anywhere in the model. The report names the value by its position, never its content, and `rejected.json` holds only the reasons, not the model.
 - n8n `credentials` blocks are skipped; Power Platform person fields are never read.
 - LikeC4 runs from an image pinned by digest, with `--network none` for builds and the MCP server, and the workspace mounted read-only.
 

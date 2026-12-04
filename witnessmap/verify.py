@@ -44,9 +44,12 @@ class Scan:
 
 
 def _resolve_dir(value: str, job: Job) -> Path | None:
+    """A `cd` target becomes an extra root only inside the code root or a path_map target."""
+    allowed = [Path(job.code_root).expanduser().resolve()] + [target for _, target in _path_map(job)]
     for ref in _refs(value, job, [], None):
-        if ref.is_dir():
-            return ref
+        real = ref.resolve()
+        if real.is_dir() and any(real == a or a in real.parents for a in allowed):
+            return real
     return None
 
 
@@ -569,8 +572,6 @@ def verify_jobs(g: Graph, jobs: list[Job], cfg_jobs: dict, resolver: Resolver, h
                 webhooks: dict[str, str]) -> None:
     """Verify every job's declared touches against its code; results land in `g` as relations and drift."""
     cfg_jobs = cfg_jobs or {}
-    for job_id in sorted(set(cfg_jobs) - {j.id for j in jobs}):
-        g.note("job_not_in_model", job_id, "witnessmap.yaml declares this job but no source found it")
     for job in jobs:
         scan = scan_job(job)
         found = code_evidence(scan.files, job.commands, scan.roots, resolver, hints, webhooks)

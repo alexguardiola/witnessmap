@@ -101,6 +101,10 @@ def load(path: str | Path) -> Config:
     return Config(path, data)
 
 
+MAPPINGS = ("hosts", "n8n", "powerplatform", "endpoints", "externals", "people", "elements", "jobs", "invariants")
+LISTS = ("relations", "hints", "accepted_drift")
+
+
 def check(data: dict) -> list[str]:
     """Shape errors a person can fix; collectors trust a config that passes."""
     errors = []
@@ -109,18 +113,26 @@ def check(data: dict) -> list[str]:
     unknown = set(data) - TOP_KEYS
     if unknown:
         errors.append(f"unknown keys: {', '.join(sorted(unknown))}")
-    if not data.get("project") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]*", str(data.get("project"))):
+    if not data.get("project") or not re.fullmatch(r"[^\W_][\w .-]*", str(data.get("project"))):
         errors.append("project: a short name is required (letters, digits, space, _ . -)")
-    for name in (data.get("hosts") or {}):
+    bad = [k for k in MAPPINGS if data.get(k) is not None and not isinstance(data[k], dict)]
+    bad += [k for k in LISTS if data.get(k) is not None and not isinstance(data[k], list)]
+    errors += [f"{k}: must be a {'mapping' if k in MAPPINGS else 'list'}" for k in bad]
+    section = lambda k, empty: empty if k in bad or data.get(k) is None else data[k]
+    for name, spec in section("hosts", {}).items():
         if not NAME_RE.match(str(name)):
             errors.append(f"hosts.{name}: use [a-z][a-z0-9_]*")
+        if spec is not None and not isinstance(spec, dict):
+            errors.append(f"hosts.{name}: must be a mapping")
     for group in ("externals", "people", "elements"):
-        for name, spec in (data.get(group) or {}).items():
+        for name, spec in section(group, {}).items():
             if not _id_ok(name):
                 errors.append(f"{group}.{name}: not a valid id")
-            if group == "elements" and not (isinstance(spec, dict) and spec.get("kind") and spec.get("title")):
+            if spec is not None and not isinstance(spec, dict):
+                errors.append(f"{group}.{name}: must be a mapping")
+            elif group == "elements" and not (spec and spec.get("kind") and spec.get("title")):
                 errors.append(f"elements.{name}: kind and title are required")
-    for i, rel in enumerate(data.get("relations") or []):
+    for i, rel in enumerate(section("relations", [])):
         if not isinstance(rel, dict) or not all(rel.get(k) for k in ("from", "to", "kind")):
             errors.append(f"relations[{i}]: from, to and kind are required")
             continue
@@ -128,17 +140,41 @@ def check(data: dict) -> list[str]:
             errors.append(f"relations[{i}]: verified must be attested or declared (facts come from sources)")
         if rel.get("verified") == "attested" and not rel.get("reason"):
             errors.append(f"relations[{i}]: attested needs a reason")
-    for job, spec in (data.get("jobs") or {}).items():
+    for job, spec in section("jobs", {}).items():
         if not _id_ok(job):
             errors.append(f"jobs.{job}: not a valid id")
-        for j, touch in enumerate((spec or {}).get("touches") or []):
+        if spec is not None and not isinstance(spec, dict):
+            errors.append(f"jobs.{job}: must be a mapping")
+            continue
+        touches = (spec or {}).get("touches") or []
+        if not isinstance(touches, list):
+            errors.append(f"jobs.{job}.touches: must be a list")
+            continue
+        for j, touch in enumerate(touches):
             if not isinstance(touch, dict) or not touch.get("to") or not touch.get("kind"):
                 errors.append(f"jobs.{job}.touches[{j}]: to and kind are required")
-    for i, hint in enumerate(data.get("hints") or []):
+    for i, hint in enumerate(section("hints", [])):
+        if not isinstance(hint, dict) or not hint.get("match") or not hint.get("to"):
+            errors.append(f"hints[{i}]: match and to are required")
+            continue
         try:
-            re.compile(str((hint or {}).get("match", "")))
+            re.compile(str(hint["match"]))
         except re.error as exc:
             errors.append(f"hints[{i}]: bad regex: {exc}")
-        if not (hint or {}).get("match") or not (hint or {}).get("to"):
-            errors.append(f"hints[{i}]: match and to are required")
+    for i, rule in enumerate(section("accepted_drift", [])):
+        if not isinstance(rule, dict):
+            errors.append(f"accepted_drift[{i}]: must be a mapping with kind, item and reason")
+    inv = section("invariants", {})
+    for key in ("min_counts",):
+        counts = inv.get(key) or {}
+        if not isinstance(counts, dict):
+            errors.append(f"invariants.{key}: must be a mapping")
+            continue
+        for name, value in counts.items():
+            if not isinstance(value, int) or isinstance(value, bool):
+                errors.append(f"invariants.min_counts.{name}: must be a whole number")
+    if inv.get("must_have") is not None and not isinstance(inv["must_have"], list):
+        errors.append("invariants.must_have: must be a list")
+    if inv.get("max_drop_pct") is not None and not isinstance(inv["max_drop_pct"], (int, float)):
+        errors.append("invariants.max_drop_pct: must be a number")
     return errors

@@ -20,7 +20,7 @@ jobs:
       - run: pip install '.[dev]'
       - run: python -m pytest -q
       - name: Pixel art is reproducible from its source
-        run: python docs/art/pixelart.py && git diff --exit-code docs/img/owl.png docs/img/banner.png
+        run: python docs/art/pixelart.py --check
 
   likec4:
     runs-on: ubuntu-latest

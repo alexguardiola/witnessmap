@@ -301,10 +301,10 @@ def test_job_code_not_found():
     assert g.drift == []
 
 
-def test_config_entry_for_a_missing_job():
+def test_a_config_entry_for_a_missing_job_is_left_to_the_jobs_collector():
     g = make_graph()
     verify_jobs(g, [], {"lab.jobs.ghost": {"touches": []}}, make_resolver(), [], {})
-    assert [(d["kind"], d["item"]) for d in g.drift] == [("job_not_in_model", "lab.jobs.ghost")]
+    assert g.drift == []
 
 
 def test_verify_jobs_end_to_end_on_the_fixture():

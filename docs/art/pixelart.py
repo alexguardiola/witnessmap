@@ -221,15 +221,44 @@ def write_png(path, canvas):
     path.write_bytes(png)
 
 
-def main():
+def pixels(path):
+    """Decoded RGB rows of one of our PNGs (filter type 0 only, which is what write_png emits)."""
+    data, pos, blob = path.read_bytes(), 8, b""
+    while pos < len(data):
+        length, tag = struct.unpack(">I4s", data[pos:pos + 8])
+        if tag == b"IHDR":
+            width = struct.unpack(">I", data[pos + 8:pos + 12])[0]
+        if tag == b"IDAT":
+            blob += data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+    raw = zlib.decompress(blob)
+    stride = width * 3 + 1
+    return [raw[i + 1:i + stride] for i in range(0, len(raw), stride)]
+
+
+def render():
     sprite = owl()
     scale = 16
     bg = (236, 236, 234)
     canvas = blank(len(sprite[0]) * scale + 64, len(sprite) * scale + 64, bg)
     stamp(canvas, sprite, 32, 32, scale)
-    write_png(OUT / "owl.png", canvas)
-    write_png(OUT / "banner.png", banner())
-    print(f"wrote {OUT / 'owl.png'} and {OUT / 'banner.png'}")
+    return {"owl.png": canvas, "banner.png": banner()}
+
+
+def main():
+    """Write the images, or with --check verify that the committed ones show exactly these pixels.
+
+    The check compares decoded pixels, not file bytes: zlib builds compress the same pixels differently."""
+    import sys
+    images = render()
+    if "--check" in sys.argv:
+        stale = [name for name, canvas in images.items()
+                 if pixels(OUT / name) != [bytes(c for px in row for c in px) for row in canvas]]
+        print("pixel art matches its source" if not stale else f"out of date: {', '.join(stale)}")
+        raise SystemExit(1 if stale else 0)
+    for name, canvas in images.items():
+        write_png(OUT / name, canvas)
+    print(f"wrote {', '.join(str(OUT / n) for n in images)}")
 
 
 if __name__ == "__main__":

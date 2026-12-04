@@ -38,10 +38,15 @@ class Resolver:
 
     def url(self, url: str) -> tuple[str | None, str]:
         """(element id or None, host[:port]) for a URL. Only host and port are ever kept, never the path."""
-        parts = urlsplit(url)
-        hostport = parts.hostname or ""
-        if parts.port:
-            hostport = f"{hostport}:{parts.port}"
+        try:
+            parts = urlsplit(url)
+            hostport = parts.hostname or ""
+            if parts.port:
+                hostport = f"{hostport}:{parts.port}"
+        except ValueError:
+            # A port built at runtime (`${PORT}`), out of range, or a broken IPv6 literal: keep the host only.
+            hostport = re.sub(r"^[a-z]+://", "", url, flags=re.I).split("/", 1)[0].split(":", 1)[0].strip("[]")
+            return None, hostport
         return self.host(hostport) if hostport else None, hostport
 
     def container(self, name: str) -> str | None:

@@ -27,6 +27,14 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 TRUST = ("config", "code", "attested", "declared")
 FACTS = frozenset({"config", "code"})
 KIND_PROOFS = ("matched", "neutral", "indirect", "attested", "contradicted")
+# LikeC4 keywords cannot name an element; ident() suffixes them with "_" and validate_model refuses them.
+RESERVED = frozenset("""
+model views view specification extend element elements relationship relation dynamic deployment deploymentnode
+instance instanceof include exclude with where of it this is not and or true false title description summary
+technology link links metadata icon icons color shape border opacity size padding textsize iconcolor iconsize
+iconposition multiple line head tail notation notes style styles tag tags kind group global autolayout rank
+navigateto import from par parallel mode global predicate parent children ancestors descendants expanded
+""".split())
 
 
 def ident(text: str) -> str:
@@ -34,7 +42,8 @@ def ident(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", str(text).lower()).strip("_")
     if not slug:
         return "x"
-    return slug if slug[0].isalpha() else f"x_{slug}"
+    slug = slug if slug[0].isalpha() else f"x_{slug}"
+    return f"{slug}_" if slug.replace("_", "") in RESERVED else slug
 
 
 def parent_of(element_id: str) -> str | None:
@@ -165,6 +174,8 @@ def validate_model(model: dict, element_kinds: set[str], relation_kinds: set[str
         ids.add(eid)
         if not eid or not all(NAME_RE.match(part) for part in eid.split(".")):
             errors.append(f"bad element id: {eid!r}")
+        elif any(part in RESERVED for part in eid.split(".")):
+            errors.append(f"{eid}: a LikeC4 reserved word cannot be an id part (use ident() or add '_')")
         if el.get("parent") != parent_of(eid):
             errors.append(f"{eid}: parent must be {parent_of(eid)!r}")
         if el.get("kind") not in element_kinds:

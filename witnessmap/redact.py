@@ -4,11 +4,15 @@ from __future__ import annotations
 import re
 
 _RULES = [
+    (re.compile(r"(https?://)[^/@\s'\"]+@"), r"\1…@"),
     (re.compile(r"(https?://[^\s'\"?#]+)[?#][^\s'\"]*"), r"\1?…"),
     (re.compile(r"/webhook(-test)?/[^\s'\"?#]+"), r"/webhook\1/…"),
     (re.compile(r"\bbot\d{5,}:[A-Za-z0-9_-]{20,}"), "bot…"),
+    (re.compile(r"(?i)(authorization['\"]?\s*[:=]\s*['\"]?)[^'\"\n]+"), r"\1…"),
     (re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+", re.I), r"\1 …"),
-    (re.compile(r"(?i)\b(token|secret|password|passwd|api[_-]?key|chat[_-]?id|key)(\s*[:=]\s*)(['\"]?)[^\s'\"]+\3"), r"\1\2…"),
+    (re.compile(r"(\s(?:-u|--user|--password)[\s=]+)\S+"), r"\1…"),
+    (re.compile(r"(?i)\b(auth\s*=\s*)\([^)]*\)"), r"\1(…)"),
+    (re.compile(r"(?i)(token|secret|password|passwd|pwd|api[_-]?key|chat[_-]?id|key)(\s*[:=]\s*)(['\"]?)[^\s'\"]+\3"), r"\1\2…"),
     (re.compile(r"[A-Za-z0-9+/_=-]{32,}"), "…"),
 ]
 MAX_LEN = 120

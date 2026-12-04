@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 from importlib.resources import files
 from pathlib import Path
 
@@ -53,7 +52,8 @@ def _element(el: dict, tree: dict, depth: int) -> list[str]:
     out += [f"{inner}  {k} {q(v)}" for k, v in sorted(meta.items()) if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k)]
     out.append(f"{inner}}}")
     for link in el["links"]:
-        out.append(f"{inner}link {link}")
+        if re.fullmatch(r"https?://[^\s{}'\"]+", str(link)):
+            out.append(f"{inner}link {link}")
     for child in tree.get(el["id"], []):
         out += _element(child, tree, depth + 1)
     out.append(f"{pad}}}")
@@ -145,8 +145,3 @@ def write_workspace(model: dict, out_dir: Path, spec: str, project: str) -> list
         paths.append(path)
     return paths
 
-
-def copy_spec_if_missing(path: Path) -> None:
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(str(files("witnessmap").joinpath("spec.c4")), path)
