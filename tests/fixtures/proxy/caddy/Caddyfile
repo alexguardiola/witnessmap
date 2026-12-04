@@ -1,0 +1,34 @@
+# Acorn lab edge
+{
+	email admin@example.com
+}
+
+(secure) {
+	reverse_proxy /health acorn-health:9000
+}
+
+{$SITE_HOST:www.example.org} {
+	reverse_proxy web:8080
+}
+
+notes.example.com, api.example.com {
+	encode gzip
+	handle /api/* {
+		reverse_proxy notes-api:3000 notes-api-2:3000
+	}
+	handle_path /static/* {
+		reverse_proxy http://web:8080
+	}
+	route {
+		reverse_proxy /ws/* h2c://ws:9000
+	}
+	import secure
+}
+
+dyn.example.com {
+	reverse_proxy {$BACKEND}
+	reverse_proxy srv+http://backend.example.com
+	reverse_proxy ghost:7000
+}
+
+import sites/*.caddy

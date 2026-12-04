@@ -1,0 +1,3 @@
+extra.example.com {
+	reverse_proxy web:8080
+}
