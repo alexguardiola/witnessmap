@@ -1,0 +1,136 @@
+name: Witnessmap
+description: Generate a C4 map from the files that run your systems, check it, and report drift, coverage and blind spots.
+author: Àlex Guardiola
+branding:
+  icon: map
+  color: orange
+
+inputs:
+  config:
+    description: Path to witnessmap.yaml
+    default: witnessmap.yaml
+  out:
+    description: Output directory
+    default: out
+  strict:
+    description: Fail the job when there is open drift
+    default: "false"
+  site:
+    description: Build the browsable LikeC4 site (needs Docker, present on GitHub-hosted Linux runners)
+    default: "true"
+  secrets-file:
+    description: KEY=value file; publishing fails if any of its values appears in the model
+    default: ""
+  drift-issue:
+    description: "Keep one issue up to date with the open drift and what to change (needs the issues write permission and github-token)"
+    default: "false"
+  github-token:
+    description: Token for the drift issue
+    default: ""
+  python-version:
+    description: Python used to run Witnessmap
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: "Exit code of `witnessmap generate`: 0 published, 1 open drift with strict, 2 a source failed, 3 rejected"
+    value: ${{ steps.generate.outputs.code }}
+  open-drift:
+    description: Number of open drift entries
+    value: ${{ steps.numbers.outputs.drift }}
+  fact-pct:
+    description: Share of relations that are facts
+    value: ${{ steps.numbers.outputs.fact_pct }}
+  explained-pct:
+    description: Share of observed runtime traffic the map explains (empty when not measured)
+    value: ${{ steps.numbers.outputs.explained_pct }}
+  site-path:
+    description: Directory with the static site and report.html (empty when the site was not built)
+    value: ${{ steps.site.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install Witnessmap
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
+    - name: Generate the map
+      id: generate
+      shell: bash
+      env:
+        WM_CONFIG: ${{ inputs.config }}
+        WM_OUT: ${{ inputs.out }}
+        WM_SECRETS: ${{ inputs.secrets-file }}
+        WM_STRICT: ${{ inputs.strict }}
+      run: |
+        args=(generate -c "$WM_CONFIG" -o "$WM_OUT")
+        [ -n "$WM_SECRETS" ] && args+=(--secrets-file "$WM_SECRETS")
+        [ "$WM_STRICT" = "true" ] && args+=(--strict)
+        set +e
+        witnessmap "${args[@]}"
+        code=$?
+        set -e
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        # 3 = rejected: nothing was published, so the job must fail. 1 and 2 are decided after the summary.
+        if [ "$code" -eq 3 ] || [ "$code" -eq 64 ]; then exit "$code"; fi
+    - name: Numbers and summary
+      id: numbers
+      shell: bash
+      env:
+        WM_OUT: ${{ inputs.out }}
+      run: |
+        witnessmap coverage -o "$WM_OUT" --outputs >> "$GITHUB_OUTPUT"
+        {
+          echo "## Witnessmap"
+          echo '```text'
+          witnessmap coverage -o "$WM_OUT"
+          echo
+          witnessmap drift -o "$WM_OUT"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+    - name: Build the site
+      id: site
+      if: inputs.site == 'true'
+      shell: bash
+      env:
+        WM_OUT: ${{ inputs.out }}
+      run: |
+        witnessmap site -o "$WM_OUT"
+        echo "path=$WM_OUT/site" >> "$GITHUB_OUTPUT"
+    - name: Keep the drift issue up to date
+      if: inputs.drift-issue == 'true' && inputs.github-token != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        WM_OUT: ${{ inputs.out }}
+        WM_DRIFT: ${{ steps.numbers.outputs.drift }}
+      run: |
+        title="Witnessmap: open drift"
+        number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+          --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+        if [ "$WM_DRIFT" = "0" ]; then
+          [ -n "$number" ] && gh issue close "$number" --comment "No open drift in the latest run."
+          exit 0
+        fi
+        body=$(mktemp)
+        {
+          echo "The map and the systems disagree in $WM_DRIFT places. Each entry says what to change in \`witnessmap.yaml\`;"
+          echo "the next run decides whether the change was right."
+          echo
+          echo '```text'
+          witnessmap suggest -o "$WM_OUT"
+          echo '```'
+        } > "$body"
+        if [ -n "$number" ]; then
+          gh issue edit "$number" --body-file "$body"
+        else
+          gh issue create --title "$title" --body-file "$body"
+        fi
+    - name: Fail on drift or a failed source
+      shell: bash
+      env:
+        WM_CODE: ${{ steps.generate.outputs.code }}
+      run: exit "$WM_CODE"

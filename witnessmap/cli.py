@@ -178,6 +178,13 @@ def coverage_cmd(args) -> int:
     if args.json:
         print(json.dumps({"coverage": model["coverage"], "blind_spots": model["blind_spots"]}, indent=2, ensure_ascii=False))
         return EXIT_OK
+    if args.outputs:
+        seen = (model["coverage"].get("runtime") or {}).get("explained_pct")
+        fact = model["coverage"]["relations"]["fact_pct"]
+        number = lambda value: "" if value is None else f"{value:g}"
+        print(f"drift={len(open_drift(model))}\nfact_pct={number(fact)}\nexplained_pct={number(seen)}"
+              f"\nblind_spots={len(model['blind_spots'])}")
+        return EXIT_OK
     rels = model["coverage"]["relations"]
     share = f"{rels['fact_pct']:g}%" if rels["fact_pct"] is not None else "n/a"
     print(f"facts: {rels['facts']} of {rels['total']} relations ({share}): {rels['config']} config, {rels['code']} code, "
@@ -341,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("coverage", help="show how much of the map is fact and what it cannot see")
     p.add_argument("-o", "--out", default="out")
     p.add_argument("--json", action="store_true", help="print the coverage block and the blind spots as JSON")
+    p.add_argument("--outputs", action="store_true", help="print key=value lines for CI (drift, fact_pct, explained_pct, blind_spots)")
     p.set_defaults(func=coverage_cmd)
 
     p = sub.add_parser("site", help="build the browsable LikeC4 site (or --serve it) with the pinned LikeC4 image")

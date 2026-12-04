@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install '.[dev]'
+      - run: pip install '.[dev,mcp]'
       - run: python -m pytest -q
       - name: Pixel art is reproducible from its source
         run: python docs/art/pixelart.py --check
@@ -30,12 +30,33 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install .
-      - name: Both examples generate and LikeC4 validates and builds them
+      - name: Every example generates and LikeC4 validates and builds it
         run: |
           image=$(python -c "from witnessmap.cli import LIKEC4_IMAGE; print(LIKEC4_IMAGE)")
-          for example in acorn-lab example-co; do
+          for example in acorn-lab example-co orchard-cloud; do
             (cd examples/$example && witnessmap generate && witnessmap site)
             docker run --rm --network none -u "$(id -u):$(id -g)" -v "$PWD/examples/$example/out/likec4:/ws:ro" -w /ws \
               "$image" validate --max-warnings 0
             test -s examples/$example/out/site/index.html
+            test -s examples/$example/out/site/report.html
           done
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The action runs on the Acorn Lab example
+        id: map
+        uses: ./
+        with:
+          config: examples/acorn-lab/witnessmap.yaml
+          out: examples/acorn-lab/out
+      - name: Its outputs carry the numbers
+        env:
+          DRIFT: ${{ steps.map.outputs.open-drift }}
+          FACTS: ${{ steps.map.outputs.fact-pct }}
+          SITE: ${{ steps.map.outputs.site-path }}
+        run: |
+          test "$DRIFT" = "4"
+          test -n "$FACTS"
+          test -s "$SITE/report.html"
