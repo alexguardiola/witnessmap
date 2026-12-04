@@ -1,0 +1,130 @@
+# Orchard Cloud: a fictional shop on Kubernetes. Witnessmap reads these manifests; nothing here needs to run.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: storefront, namespace: shop}
+spec:
+  replicas: 3
+  selector: {matchLabels: {app: storefront}}
+  template:
+    metadata: {labels: {app: storefront}}
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/example/storefront:2.3.1
+          env:
+            - {name: CATALOG_URL, value: "http://catalog.shop.svc.cluster.local:8080"}
+            - {name: CART_URL, value: "http://cart:8080"}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: storefront, namespace: shop}
+spec: {selector: {app: storefront}, ports: [{port: 80, targetPort: 3000}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/example/catalog:1.9.0
+          envFrom: [{configMapRef: {name: catalog-config}}]
+          env:
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: catalog-db, key: password}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: catalog-config, namespace: shop}
+data:
+  DATABASE_HOST: "orchard-catalog.db.example.net:5432"
+  SEARCH_ENDPOINT: "http://search:7700"
+  IMAGES_URL: "https://orchard-product-images.storage.example.net"
+---
+apiVersion: v1
+kind: Service
+metadata: {name: catalog, namespace: shop}
+spec: {selector: {app: catalog}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cart, namespace: shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: cart}}
+  template:
+    metadata: {labels: {app: cart}}
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/example/cart:0.14.2
+          env:
+            - {name: REDIS_ADDR, value: "cart-cache:6379"}
+            - {name: PAYMENTS_URL, value: "https://api.payments.example.org/v2"}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cart, namespace: shop}
+spec: {selector: {app: cart}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: cart-cache, namespace: shop}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cart-cache}}
+  template:
+    metadata: {labels: {app: cart-cache}}
+    spec:
+      containers: [{name: redis, image: "redis:7.4"}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cart-cache, namespace: shop}
+spec: {selector: {app: cart-cache}, ports: [{port: 6379}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: search, namespace: shop}
+spec:
+  selector: {matchLabels: {app: search}}
+  template:
+    metadata: {labels: {app: search}}
+    spec:
+      containers: [{name: search, image: "getmeili/meilisearch:v1.10"}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: search, namespace: shop}
+spec: {selector: {app: search}, ports: [{port: 7700}]}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: reindex, namespace: shop}
+spec:
+  schedule: "15 2 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: reindex
+              image: ghcr.io/example/catalog:1.9.0
+              args: ["reindex"]
+              env: [{name: SEARCH_ENDPOINT, value: "http://search:7700"}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: shop, namespace: shop}
+spec:
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: storefront, port: {number: 80}}}}
+          - {path: /api/cart, pathType: Prefix, backend: {service: {name: cart, port: {number: 8080}}}}

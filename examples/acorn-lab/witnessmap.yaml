@@ -6,6 +6,7 @@ hosts:
   lab:
     title: Lab server
     compose: docker-compose.yml
+    caddyfile: Caddyfile
     crontab: crontab.txt
     systemd: systemd/
     code_root: .
@@ -14,6 +15,16 @@ hosts:
 n8n:
   service: lab.n8n
   exports: n8n/*.json
+
+# What was seen happening last week: the dependencies Jaeger computed from the traces.
+runtime:
+  jaeger: runtime/dependencies.json
+  names: {ollama: gpu.ollama, browser: owner}   # names the traces use that no file here knows
+  window: 7 days
+
+# Did the jobs run? A saved copy of the Healthchecks check list.
+health:
+  healthchecks: health/checks.json
 
 endpoints:
   "192.0.2.20:11434": gpu.ollama   # the LLM gateway forwards to a GPU box no compose file describes
@@ -49,12 +60,6 @@ relations:
     title: browser
     verified: attested
     reason: I open the notes app every day
-  - from: lab.caddy
-    to: lab.notes_api
-    kind: routes
-    title: notes.example.com
-    verified: attested
-    reason: reverse_proxy line in the Caddyfile, which Witnessmap does not read yet
 
 jobs:
   lab.jobs.backup:

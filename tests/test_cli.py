@@ -25,10 +25,17 @@ def test_example_generates_a_valid_map_with_the_seeded_mistakes(lab, capsys):
     model = json.loads((lab / "out" / "model.json").read_text())
     open_drift = {(d["kind"], d["item"]) for d in model["drift"] if not d["accepted"]}
     assert open_drift == {("kind_contradicted", "lab.jobs.weekly_report -> lab.db"),
-                          ("touches_candidate", "lab.jobs.weekly_report -> lab.n8n.weekly_digest")}
+                          ("touches_candidate", "lab.jobs.weekly_report -> lab.n8n.weekly_digest"),
+                          ("observed_unmodeled", "lab.uptime -> lab.notes_api"),
+                          ("relation_silent", "lab.notes_api -> lab.search")}
+    routes = {(r["to"], r["title"], r["evidence"]) for r in model["relations"] if r["kind"] == "routes"}
+    assert routes == {("lab.notes_api", "notes.example.com", "Caddyfile:9"), ("lab.n8n", "automations.example.com", "Caddyfile:17")}
+    owner = next(r for r in model["relations"] if r["from"] == "owner")
+    assert owner["verified"] == "observed"                      # attested by a person, then seen in the traces
+    assert model["coverage"]["health"] == {"up": 2, "late": 0, "down": 1, "never": 0, "unknown": 0}
     for name in ("spec.c4", "tags.c4", "model.c4", "views.c4", "likec4.config.json"):
         assert (lab / "out" / "likec4" / name).is_file()
-    assert "2 open drift" in capsys.readouterr().out
+    assert "4 open drift" in capsys.readouterr().out
 
 
 def test_strict_fails_on_open_drift(lab):
@@ -104,3 +111,19 @@ def test_example_co_maps_a_power_platform_tenant_with_no_open_drift(tmp_path, ca
     flows = [e for e in model["elements"] if e["kind"] == "workflow"]
     assert len(flows) == 6
     assert any(r["to"].endswith("connectors.sharepointonline") and r["kind"] == "writes" for r in model["relations"])
+
+
+def test_orchard_cloud_joins_kubernetes_terraform_and_network_flows(tmp_path, capsys):
+    root = tmp_path / "orchard-cloud"
+    shutil.copytree(EXAMPLE.parent / "orchard-cloud", root, ignore=shutil.ignore_patterns("out"))
+    assert main(["generate", "-c", str(root / "witnessmap.yaml"), "-o", str(root / "out")]) == EXIT_OK
+    model = json.loads((root / "out" / "model.json").read_text())
+    edges = {(r["from"], r["to"]): r for r in model["relations"]}
+    database = edges[("orchard.shop.catalog", "cloud.aws_db_instance_catalog")]   # a ConfigMap host owned by a Terraform resource
+    assert (database["verified"], database["runtime"]["count"]) == ("config", 6)
+    assert edges[("orchard.shop.cart", "orchard.shop.catalog")]["verified"] == "observed"
+    assert {(d["kind"], d["item"]) for d in model["drift"] if not d["accepted"]} == {
+        ("observed_unmodeled", "orchard.shop.cart -> orchard.shop.catalog"),
+        ("relation_silent", "orchard.shop.catalog -> orchard.shop.cart"),
+        ("observed_unresolved", "cdn.analytics.example.org")}
+    assert "not-a-real-password" not in json.dumps(model)

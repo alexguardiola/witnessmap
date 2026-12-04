@@ -280,7 +280,9 @@ def apply(cfg: Config, g: Graph, resolver: Resolver, edges: list[Edge]) -> Stats
             if r["kind"] in SILENT_EXEMPT_KINDS or r["from"] in stopped or r["to"] in stopped:
                 continue
             caller = next((c for c in sorted(stats.callers) if is_within(r["from"], c)), None)
-            if caller is None:
+            # A call that never leaves the instrumented element (one n8n workflow starting another) is invisible
+            # to a service graph, so its absence proves nothing.
+            if caller is None or is_within(r["to"], caller):
                 continue
             stats.checkable += 1
             if id(r) not in confirmed:

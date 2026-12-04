@@ -1,0 +1,7 @@
+{
+  "checks": [
+    {"name": "backup", "slug": "backup", "tags": "lab", "status": "up", "last_ping": "2026-12-04T03:00:11+00:00", "schedule": "0 3 * * *", "tz": "UTC"},
+    {"name": "healthcheck", "slug": "healthcheck", "tags": "lab", "status": "up", "last_ping": "2026-12-04T08:45:02+00:00", "schedule": "*/15 * * * *", "tz": "UTC"},
+    {"name": "Weekly report", "slug": "weekly-report", "tags": "lab", "status": "down", "last_ping": "2026-11-23T06:00:04+00:00", "schedule": "0 6 * * 0", "tz": "UTC"}
+  ]
+}

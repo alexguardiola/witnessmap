@@ -96,6 +96,7 @@ def generate(args) -> int:
     (out / "rejected.json").unlink(missing_ok=True)
     previous_path.write_text(json.dumps(model, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     write_workspace(model, out / "likec4", spec, cfg.project)
+    _write_report(out, model, cfg.project)
     _summary(model)
     failed = [name for name, s in model["sources"].items() if not s.get("ok")]
     if failed:
@@ -103,6 +104,48 @@ def generate(args) -> int:
         return EXIT_SOURCE
     if args.strict and open_drift(model):
         return EXIT_STRICT
+    return EXIT_OK
+
+
+def _write_report(out: Path, model: dict, project: str) -> None:
+    """report.html next to model.json; it links to the LikeC4 site only when one has been built."""
+    from .report import render
+
+    href = "site/index.html" if (out / "site" / "index.html").is_file() else None
+    (out / "report.html").write_text(render(model, project, href), encoding="utf-8")
+
+
+def _project(out: Path) -> str:
+    try:
+        return json.loads((out / "likec4" / "likec4.config.json").read_text(encoding="utf-8"))["name"]
+    except (OSError, ValueError, KeyError):
+        return "Witnessmap"
+
+
+def report(args) -> int:
+    out = Path(args.out)
+    model = _load_model(args.out)
+    _write_report(out, model, _project(out))
+    print(f"report in {out / 'report.html'} (one self-contained file: open it or attach it)")
+    return EXIT_OK
+
+
+def suggest(args) -> int:
+    from .suggest import as_text, suggestions
+
+    items = suggestions(_load_model(args.out))
+    print(json.dumps(items, indent=2, ensure_ascii=False) if args.json else as_text(items), end="" if not args.json else "\n")
+    return EXIT_OK
+
+
+def export(args) -> int:
+    from .export import to_mermaid
+
+    model = _load_model(args.out)
+    if args.element and args.element not in {el["id"] for el in model["elements"]}:
+        print(f"no element {args.element!r}", file=sys.stderr)
+        return EXIT_USAGE
+    print(to_mermaid(model, args.element), end="")
     return EXIT_OK
 
 
@@ -225,12 +268,30 @@ def site(args) -> int:
                     "build", "--base", "./", "--use-hash-history", "-t", "Witnessmap", "-o", "/out",
                     *(["--output-single-file"] if args.single_file else [])])
     if code == 0:
+        if not args.single_file:
+            from .report import render
+
+            out = Path(args.out)
+            model = _load_model(args.out)
+            (dist / "report.html").write_text(render(model, _project(out), "index.html"), encoding="utf-8")
+            _write_report(out, model, _project(out))
         print(f"static site in {dist} (serve it with any web server)")
     return code
 
 
 def mcp(args) -> int:
-    """Speak MCP on stdio: LikeC4's own read-only tools over the generated workspace."""
+    """Speak MCP on stdio: Witnessmap's own tools over model.json, or LikeC4's over the generated workspace."""
+    if args.server == "witnessmap":
+        from .mcpserver import serve
+
+        if not (Path(args.out) / "model.json").is_file():
+            print(f"no {Path(args.out) / 'model.json'}; run `witnessmap generate` first", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            return serve(Path(args.out).resolve())
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_USAGE
     ws = (Path(args.out) / "likec4").resolve()
     if not ws.is_dir():
         print(f"no workspace at {ws}; run `witnessmap generate` first", file=sys.stderr)
@@ -289,9 +350,27 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, default=5173)
     p.set_defaults(func=site)
 
-    p = sub.add_parser("mcp", help="run LikeC4's MCP server on stdio over the generated map")
+    p = sub.add_parser("mcp", help="run an MCP server on stdio over the generated map")
     p.add_argument("-o", "--out", default="out")
+    p.add_argument("--server", choices=("likec4", "witnessmap"), default="likec4",
+                   help="likec4 (default): LikeC4's tools, needs Docker; witnessmap: impact, drift, coverage and "
+                        "explain over model.json, needs `pip install witnessmap[mcp]`")
     p.set_defaults(func=mcp)
+
+    p = sub.add_parser("report", help="write report.html: coverage, blind spots, drift and health on one page")
+    p.add_argument("-o", "--out", default="out")
+    p.set_defaults(func=report)
+
+    p = sub.add_parser("suggest", help="say what to change in witnessmap.yaml for each open drift entry")
+    p.add_argument("-o", "--out", default="out")
+    p.add_argument("--json", action="store_true", help="machine-readable, for an agent or a script")
+    p.set_defaults(func=suggest)
+
+    p = sub.add_parser("export", help="print the map as a Mermaid flowchart")
+    p.add_argument("-o", "--out", default="out")
+    p.add_argument("--format", choices=("mermaid",), default="mermaid")
+    p.add_argument("--element", help="only this element, what is inside it and its direct neighbours")
+    p.set_defaults(func=export)
 
     args = parser.parse_args(argv)
     try:

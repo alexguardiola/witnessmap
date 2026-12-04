@@ -229,3 +229,12 @@ def test_two_exports_add_up_and_a_large_export_stays_fast(tmp_path):
     code, model = generate(tmp_path, {"jaeger": "rt/deps.json", "edges": "rt/edges.json", "ignore": ["svc-*"]}, files)
     assert code == EXIT_OK and rel(model, "lab.web", "lab.api")["runtime"]["count"] == 15
     assert model["coverage"]["runtime"]["sources"] == ["edges", "jaeger"]
+
+
+def test_a_call_inside_one_instrumented_element_is_not_checkable(tmp_path):
+    files = {"rt/deps.json": jaeger(("api", "search", 1), ("api", "queue", 1), ("api", "smtp.example.org", 1))}
+    _, model = generate(tmp_path, {"jaeger": "rt/deps.json"}, files,
+                        elements={"lab.api.worker": {"kind": "service", "title": "Worker"}, "lab.api.cron": {"kind": "service", "title": "Cron"}},
+                        relations=[{"from": "lab.api.worker", "to": "lab.api.cron", "kind": "calls"},
+                                   {"from": "lab.api.worker", "to": "lab.db", "kind": "reads"}])
+    assert drift(model, "relation_silent") == ["lab.api.worker -> lab.db"]

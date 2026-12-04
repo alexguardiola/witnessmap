@@ -38,7 +38,7 @@ def run_source(cfg: Config, g: Graph, name: str, fn: Callable[[], int], *, keep:
     return True
 
 
-from . import annotations, compose, jobs, n8n, powerplatform  # noqa: E402  (they use the helpers above)
+from . import annotations, compose, jobs, kubernetes, n8n, powerplatform, proxy, terraform  # noqa: E402  (they use the helpers above)
 
 
 @dataclass
@@ -65,6 +65,12 @@ def collect_all(cfg: Config) -> Collected:
                 return compose.add_services(g, resolver, parsed[host])
             run_source(cfg, g, f"compose:{host}", add_services)
 
+    # Terraform and Kubernetes go before anything that resolves URLs: they add the names those URLs use.
+    if cfg.section("terraform"):
+        run_source(cfg, g, "terraform", lambda: terraform.collect(cfg, g, resolver))
+    if cfg.section("kubernetes"):
+        run_source(cfg, g, "kubernetes", lambda: kubernetes.collect(cfg, g, resolver))
+
     if cfg.section("n8n"):
         run_source(cfg, g, "n8n", lambda: n8n.collect(cfg, g, resolver, out.webhooks))
 
@@ -72,6 +78,15 @@ def collect_all(cfg: Config) -> Collected:
     for host, ch in parsed.items():
         run_source(cfg, g, f"compose:{host}",
                    lambda ch=ch: compose.add_relations(g, resolver, ch, out.webhooks, n8n_service), keep=True)
+
+    for host, spec in hosts.items():
+        for key, reader in (("caddyfile", proxy.collect_caddy), ("nginx", proxy.collect_nginx)):
+            if spec.get(key):
+                run_source(cfg, g, f"{key.removesuffix('file')}:{host}",
+                           lambda host=host, spec=spec, reader=reader: reader(cfg, g, resolver, host, spec))
+        ch = parsed.get(host)
+        if ch and any(proxy.traefik_labels(svc) for svc in ch.services.values() if isinstance(svc, dict)):
+            run_source(cfg, g, f"traefik:{host}", lambda ch=ch: proxy.collect_traefik(g, resolver, ch))
 
     if cfg.section("powerplatform"):
         run_source(cfg, g, "powerplatform", lambda: powerplatform.collect(cfg, g))

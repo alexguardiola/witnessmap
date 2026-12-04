@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "witnessmap"
-version = "0.1.0"
+version = "0.2.0"
 description = "Generated C4 maps of your services and automations, where every arrow carries its proof."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Àlex Guardiola" }]
 dependencies = ["PyYAML>=6.0"]
-keywords = ["c4", "architecture", "likec4", "automation", "n8n", "power-platform", "mcp"]
+keywords = ["c4", "architecture", "likec4", "automation", "n8n", "power-platform", "kubernetes", "terraform", "opentelemetry", "mcp"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Environment :: Console",
@@ -21,6 +21,7 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+mcp = ["mcp>=1.9,<3"]
 
 [project.scripts]
 witnessmap = "witnessmap.cli:main"
