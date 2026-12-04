@@ -385,7 +385,8 @@ def _sources_section(sources: dict) -> str:
         ok = bool(info.get("ok"))
         status = '<span class="good">ok</span>' if ok else '<span class="bad">failed</span>'
         err = "" if ok else f'<br><span class="bad">{_e(info.get("error") or "no error recorded")}</span>'
-        rows.append(f'<tr{"" if ok else " class=\"failed\""}><td class="code">{_e(name)}</td><td>{status}{err}</td>'
+        row_class = "" if ok else ' class="failed"'      # outside the f-string: Python 3.11 allows no backslash in one
+        rows.append(f'<tr{row_class}><td class="code">{_e(name)}</td><td>{status}{err}</td>'
                     f'<td>{_e(info.get("count", 0))}</td></tr>')
     return ('<section><h2>Sources</h2><table><thead><tr><th scope="col">Source</th><th scope="col">Status</th>'
             f'<th scope="col">Items</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>')
