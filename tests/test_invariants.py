@@ -31,11 +31,11 @@ def test_must_have_relation_and_element():
 
 
 def test_sources_must_be_ok_and_non_empty_by_default():
-    sources = {"compose": {"ok": True, "count": 4}, "cron": {"ok": False, "count": 2, "error": "token=SECRET123456789"},
+    sources = {"compose": {"ok": True, "count": 4}, "cron": {"ok": False, "count": 2, "error": "password=not-a-real-value"},
                "n8n": {"ok": True, "count": 0}}
     out = check_invariants(model(sources=sources), {}, None)
     assert out == ["source cron failed", "source n8n found nothing"]
-    assert "SECRET" not in " ".join(out)
+    assert "not-a-real-value" not in " ".join(out)
 
 
 def test_sources_nonempty_can_be_turned_off():
