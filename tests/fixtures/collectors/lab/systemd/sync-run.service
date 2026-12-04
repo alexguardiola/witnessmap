@@ -1,0 +1,4 @@
+[Service]
+ExecStart=-/opt/lab/sync.sh
+ExecStart=+!/opt/lab/post.sh --verbose \
+  --again

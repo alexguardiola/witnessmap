@@ -1,0 +1,7 @@
+services:
+  ollama:
+    image: ollama/ollama:0.5.0
+  gateway:
+    image: ghcr.io/berriai/litellm:main
+  exporter:
+    image: grafana/postgres-exporter:latest

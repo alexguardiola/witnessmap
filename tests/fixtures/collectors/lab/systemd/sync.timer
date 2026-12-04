@@ -1,0 +1,6 @@
+[Unit]
+Description=Sync
+
+[Timer]
+OnCalendar=*-*-* 03:00
+Unit=sync-run.service

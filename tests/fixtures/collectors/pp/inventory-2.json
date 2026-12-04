@@ -1,0 +1,13 @@
+{
+  "totalRecords": 8, "count": 4,
+  "data": [
+    {"type": "microsoft.powerplatform/environments", "name": "22222222-0000-4000-8000-000000000002", "location": "europe",
+     "properties": {"displayName": "Sales (Prod)", "environmentType": "Production", "isManaged": true}},
+    {"type": "microsoft.powerautomate/agentflows", "name": "aaaa0000-0000-4000-8000-000000000f02",
+     "properties": {"displayName": "Archive receipts", "environmentId": "22222222-0000-4000-8000-000000000002",
+                    "ownerId": "FICTION-owner-id-0001"}},
+    {"type": "microsoft.powerautomate/cloudflows", "name": "aaaa0000-0000-4000-8000-000000000f03",
+     "properties": {"displayName": "Orphan flow", "environmentId": "99999999-0000-4000-8000-000000000009"}},
+    {"type": "microsoft.powerpages/sites", "name": "site-1", "properties": {"displayName": "Carrier portal"}}
+  ]
+}

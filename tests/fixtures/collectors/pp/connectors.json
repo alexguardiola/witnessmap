@@ -1,0 +1,10 @@
+[
+  {"type": "microsoft.powerplatformconnector/connectors", "name": "shared_sharepointonline",
+   "properties": {"displayName": "SharePoint", "connectorId": "shared_sharepointonline", "tier": "Standard",
+                  "publisher": "Fictional Person Gamma",
+                  "operations": [{"operationId": "GetItems", "method": "GET"}, {"operationId": "PostItem", "method": "POST"},
+                                 {"operationId": "GetOnNewItems", "method": "GET"}]}},
+  {"type": "microsoft.powerplatformconnector/connectors", "name": "shared_teams",
+   "properties": {"displayName": "Microsoft Teams", "connectorId": "shared_teams", "tier": "Standard",
+                  "operations": [{"operationId": "PostMessage", "method": "POST"}]}}
+]

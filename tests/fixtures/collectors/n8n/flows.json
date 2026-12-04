@@ -1,0 +1,40 @@
+[
+  {
+    "id": "wf1", "name": "Daily summary", "active": true,
+    "nodes": [
+      {"name": "Every morning", "type": "n8n-nodes-base.scheduleTrigger",
+       "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 8 * * *"}]}}},
+      {"name": "Ask model", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "http://ollama:11434/api/chat", "method": "POST"}},
+      {"name": "List models", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "http://ollama:11434/api/tags"}},
+      {"name": "Chat on a plain API", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "http://acorn-api:8080/v1/chat/completions"}},
+      {"name": "Fetch stats", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"options": {"headers": ["see http://acorn-api:8080/stats"]}}},
+      {"name": "Unknown host", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "https://nowhere.example/hook"}},
+      {"name": "Env only", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "={{ $env.OLLAMA_BASE }}"}},
+      {"name": "Own health", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "http://n8n:5678/healthz"}},
+      {"name": "Switched off", "type": "n8n-nodes-base.httpRequest", "disabled": true,
+       "parameters": {"url": "http://ghost.example/disabled"}},
+      {"name": "With credentials", "type": "n8n-nodes-base.httpRequest",
+       "parameters": {"url": "http://acorn-api:8080/ok", "credentials": {"note": "http://creds.example/"}},
+       "credentials": {"httpHeaderAuth": {"id": "1", "name": "http://creds-node.example/"}}},
+      {"name": "Send", "type": "n8n-nodes-base.telegram", "parameters": {"chatId": "1", "text": "hi"}},
+      {"name": "Run helper", "type": "n8n-nodes-base.executeWorkflow",
+       "parameters": {"workflowId": {"__rl": true, "value": "wf2", "mode": "list", "cachedResultName": "Helper"}}}
+    ],
+    "connections": {}
+  },
+  {
+    "id": "wf2", "name": "Helper", "active": false,
+    "nodes": [
+      {"name": "Hook", "type": "n8n-nodes-base.webhook", "parameters": {"path": "helper-hook-xyz"}},
+      {"name": "Twice", "type": "n8n-nodes-base.webhook", "disabled": true, "parameters": {"path": "disabled-hook-abc"}}
+    ],
+    "connections": {}
+  }
+]

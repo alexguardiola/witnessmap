@@ -1,0 +1,14 @@
+{
+  "id": "wf3", "name": "Ingest", "active": true,
+  "nodes": [
+    {"name": "Cron", "type": "n8n-nodes-base.cron",
+     "parameters": {"triggerTimes": {"item": [{"mode": "everyX", "value": 15, "unit": "minutes"}]}}},
+    {"name": "Call helper", "type": "n8n-nodes-base.httpRequest",
+     "parameters": {"url": "http://n8n:5678/webhook/helper-hook-xyz"}},
+    {"name": "By name", "type": "n8n-nodes-base.executeWorkflow", "parameters": {"workflowId": "Helper"}},
+    {"name": "Lost", "type": "n8n-nodes-base.executeWorkflow", "parameters": {"workflowId": "wf-gone"}},
+    {"name": "Telegram bot", "type": "n8n-nodes-base.httpRequest",
+     "parameters": {"url": "https://api.telegram.org/botSECRETTOKEN/sendMessage"}}
+  ],
+  "connections": {}
+}

@@ -1,0 +1,33 @@
+services:
+  db:
+    image: docker.io/library/postgres:16@sha256:0123456789abcdef
+    ports: ["127.0.0.1:5432:5432"]
+  cache:
+    image: redis:7
+  proxy:
+    image: caddy:2
+    ports: ["80:80", {published: 443, target: 443}]
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.70.0
+  api:
+    image: acorn/api:1.2
+    container_name: acorn-api
+    hostname: api-internal
+    depends_on: [db, cache]
+    environment:
+      MODEL_URL: http://ollama:11434/v1
+      NOTIFY_URL: http://n8n:5678/webhook/helper-hook-xyz
+      BROKEN_URL: http://nowhere.example:9000/private/token-path
+      PLAIN: hello
+      EMPTY:
+  worker:
+    build: ./worker
+    profiles: [jobs]
+    depends_on:
+      api: {condition: service_started}
+      db: {condition: service_healthy}
+      missing: {condition: service_started}
+    environment:
+      - API_URL=http://acorn-api:8080/health
+      - SELF_URL=http://worker:9000
+      - NO_EQUALS_HERE

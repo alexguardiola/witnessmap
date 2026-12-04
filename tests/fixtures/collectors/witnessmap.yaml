@@ -1,0 +1,34 @@
+project: fixture-lab
+hosts:
+  lab:
+    title: Lab server
+    compose: lab/docker-compose.yml
+    crontab: lab/crontab.txt
+    systemd: lab/systemd
+    code_root: lab/code
+    path_map: {/opt/lab: lab/code}
+  gpu:
+    title: GPU box
+    compose: gpu/docker-compose.yml
+n8n:
+  service: lab.n8n
+  exports: n8n/*.json
+powerplatform:
+  inventory: pp/inventory-*.json
+  connectors: pp/connectors.json
+externals:
+  telegram: {title: Telegram, description: Chat service, domains: [api.telegram.org]}
+people:
+  owner: {title: Owner}
+elements:
+  lab.legacy: {kind: service, title: Legacy box, tags: [stopped], description: Not in any file, technology: bash}
+relations:
+  - {from: owner, to: lab.api, kind: calls, title: browser, verified: attested, reason: "I use it daily"}
+  - {from: owner, to: lab.proxy, kind: calls, title: web}
+jobs:
+  lab.jobs.backup:
+    description: Nightly dump
+    area: Data Ops
+    touches: [{to: lab.db, kind: writes}]
+  lab.jobs.ping: {touches: []}
+  lab.jobs.ghost: {touches: []}

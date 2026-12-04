@@ -1,0 +1,27 @@
+{
+  "totalRecords": 8, "count": 4, "skipToken": "page-2",
+  "data": [
+    {"type": "microsoft.powerplatform/environments", "name": "11111111-0000-4000-8000-000000000001", "location": "europe",
+     "properties": {"displayName": "Sales (Dev)", "environmentType": "Sandbox", "isManaged": false,
+                    "createdBy": "Fictional Person Alpha"}},
+    {"type": "microsoft.powerautomate/cloudflows", "name": "aaaa0000-0000-4000-8000-000000000f01",
+     "properties": {"displayName": "Approve expense", "environmentId": "11111111-0000-4000-8000-000000000001",
+                    "ownerId": "FICTION-owner-id-0001", "createdBy": "Fictional Person Alpha",
+                    "lastModifiedBy": "alpha.person@example.invalid",
+                    "owner": {"displayName": "Fictional Person Beta", "email": "beta.person@example.invalid"},
+                    "trigger": "shared_sharepointonline", "triggerOperation": "GetOnNewItems",
+                    "powerPlatformConnectors": [
+                      {"connectorId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                       "operations": [{"operationId": "GetItems"}, {"operationId": "PostItem"}]},
+                      {"connectorId": "shared_teams", "operations": [{"operationId": "PostMessage"}]},
+                      {"connectorId": "shared_mystery", "operations": [{"operationId": "DoThing"}]}
+                    ]}},
+    {"type": "microsoft.powerapps/canvasapps", "name": "aaaa0000-0000-4000-8000-000000000a01",
+     "properties": {"displayName": "Expense viewer", "environmentId": "11111111-0000-4000-8000-000000000001",
+                    "powerPlatformConnectors": [
+                      {"connectorId": "shared_sharepointonline", "operations": [{"operationId": "GetItems"}]}]}},
+    {"type": "microsoft.copilotstudio/agents", "name": "aaaa0000-0000-4000-8000-000000000b01",
+     "properties": {"displayName": "Helpdesk agent", "environmentId": "11111111-0000-4000-8000-000000000001",
+                    "modifiedBy": "Fictional Person Beta"}}
+  ]
+}

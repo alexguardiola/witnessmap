@@ -1,0 +1,10 @@
+# nightly jobs
+MAILTO=ops@example.invalid
+SHELL=/bin/bash
+
+0 2 * * * cd /opt/lab && /opt/lab/scripts/backup.sh --full >> /var/log/b.log 2>&1
+*/5 * * * * /usr/bin/python3 /opt/lab/ping.py
+@reboot /usr/local/bin/startup-notify
+30 6 * * 1 cd /opt/lab && python3 -m tools.healthcheck --quiet
+@daily FOO=1 /usr/bin/curl -fsS http://localhost:8080/ping
+bad line
