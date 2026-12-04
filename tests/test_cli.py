@@ -94,3 +94,13 @@ def test_init_refuses_to_overwrite(tmp_path):
 def test_missing_config_is_a_usage_error(tmp_path, capsys):
     assert main(["generate", "-c", str(tmp_path / "nope.yaml"), "-o", str(tmp_path / "out")]) == EXIT_USAGE
     assert "witnessmap init" in capsys.readouterr().err
+
+
+def test_example_co_maps_a_power_platform_tenant_with_no_open_drift(tmp_path, capsys):
+    example = EXAMPLE.parent / "example-co"
+    assert main(["generate", "-c", str(example / "witnessmap.yaml"), "-o", str(tmp_path / "out")]) == EXIT_OK
+    model = json.loads((tmp_path / "out" / "model.json").read_text())
+    assert [d for d in model["drift"] if not d["accepted"]] == []
+    flows = [e for e in model["elements"] if e["kind"] == "workflow"]
+    assert len(flows) == 6
+    assert any(r["to"].endswith("connectors.sharepointonline") and r["kind"] == "writes" for r in model["relations"])

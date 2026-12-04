@@ -378,3 +378,16 @@ def test_env_url_with_a_model_api_path_to_an_llm_service_is_an_llm_relation(tmp_
     c, _ = build(tmp_path, files={"lab/docker-compose.yml": compose})
     got = sorted((r["kind"], r["title"]) for r in rels(c, **{"from": "lab.app", "to": "lab.gateway"}))
     assert got == [("calls", "GATEWAY_HEALTH"), ("llm", "MODEL_URL")]
+
+
+def test_a_connector_without_operations_is_a_documented_gap_not_an_unknown_method():
+    from witnessmap.collectors.powerplatform import CONNECTORS, _connector_relations
+    from witnessmap.model import Graph
+
+    g, used, unknown = Graph(), set(), {}
+    _connector_relations(g, "powerplatform.env_x.app", "Asset app", {"connectorId": "shared_commondataserviceforapps",
+                         "operations": []}, {}, used, unknown)
+    assert [(r["kind"], r["title"]) for r in g.relations] == [("calls", "operations not reported")]
+    assert unknown == {}
+    assert [d["kind"] for d in g.drift] == ["connector_operations_not_reported"]
+    assert g.drift[0]["item"] == f"powerplatform.env_x.app -> {CONNECTORS}.commondataserviceforapps"

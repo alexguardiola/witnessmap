@@ -40,11 +40,11 @@
         "displayName": "Invoice intake",
         "environmentId": "8751657d-6f09-5aa9-9308-c8d5dcf225cc",
         "state": "Started",
-        "trigger": "shared_office365",
+        "trigger": "office365",
         "triggerOperation": "OnNewEmailV3",
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+            "connectorId": "shared_office365",
             "operations": [
               {
                 "operationId": "OnNewEmailV3"
@@ -52,7 +52,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+            "connectorId": "shared_sharepointonline",
             "operations": [
               {
                 "operationId": "PostItem"
@@ -63,7 +63,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_approvals",
+            "connectorId": "shared_approvals",
             "operations": [
               {
                 "operationId": "StartAndWaitForAnApproval"
@@ -71,7 +71,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_teams",
+            "connectorId": "shared_teams",
             "operations": [
               {
                 "operationId": "PostMessageToConversation"
@@ -88,11 +88,11 @@
         "displayName": "Expense approval",
         "environmentId": "8751657d-6f09-5aa9-9308-c8d5dcf225cc",
         "state": "Started",
-        "trigger": "shared_sharepointonline",
+        "trigger": "sharepointonline",
         "triggerOperation": "GetOnNewItems",
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+            "connectorId": "shared_sharepointonline",
             "operations": [
               {
                 "operationId": "GetOnNewItems"
@@ -103,7 +103,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_approvals",
+            "connectorId": "shared_approvals",
             "operations": [
               {
                 "operationId": "StartAndWaitForAnApproval"
@@ -111,7 +111,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+            "connectorId": "shared_office365",
             "operations": [
               {
                 "operationId": "SendEmailV2"

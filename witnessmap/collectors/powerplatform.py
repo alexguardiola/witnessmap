@@ -174,8 +174,16 @@ def _connector_relations(g: Graph, eid: str, label: str, used_connector: dict, c
     used.add(key)
     methods = {str(op.get("operationId")): str(op.get("method", "")).upper()
                for op in catalog.get(key, {}).get("operations") or [] if isinstance(op, dict)}
+    target = f"{CONNECTORS}.{ident(key)}"
+    if not _operation_ids(used_connector):
+        # Documented by Microsoft: tabular connectors bound as data sources report an empty operations list.
+        g.rel(eid, target, "calls", "operations not reported", SOURCE, evidence=f"inventory: connectors of {label}",
+              verified="config")
+        g.note("connector_operations_not_reported", f"{eid} -> {target}",
+               "the inventory lists no operations for this connector, so reads and writes cannot be told apart")
+        return
     groups: dict[str, list[str]] = {}
-    for op in _operation_ids(used_connector) or ["(none listed)"]:
+    for op in _operation_ids(used_connector):
         method = methods.get(op)
         kind = "writes" if method in WRITE_METHODS else "reads" if method == "GET" else "calls"
         if kind == "calls":
@@ -183,5 +191,5 @@ def _connector_relations(g: Graph, eid: str, label: str, used_connector: dict, c
         groups.setdefault(kind, []).append(op)
     for kind, ops in groups.items():
         title = ", ".join(ops[:4]) + (" …" if len(ops) > 4 else "")
-        g.rel(eid, f"{CONNECTORS}.{ident(key)}", kind, title, SOURCE,
+        g.rel(eid, target, kind, title, SOURCE,
               evidence=f"inventory: connectors of {label}", verified="config")

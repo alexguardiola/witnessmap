@@ -20,5 +20,10 @@ relations:
     verified: attested
     reason: the shared mailbox is how suppliers and staff send invoices
 
+accepted_drift:
+  - kind: connector_operations_not_reported
+    item: powerplatform.env_people_prod.asset_check_out -> powerplatform.connectors.commondataserviceforapps
+    reason: Microsoft documents that tabular connectors bound as data sources report no operations
+
 invariants:
   min_counts: {workflow: 5, elements: 10}

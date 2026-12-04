@@ -13,7 +13,7 @@
         "triggerOperation": null,
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_sql",
+            "connectorId": "shared_sql",
             "operations": [
               {
                 "operationId": "GetItems_V2"
@@ -21,7 +21,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "connectorId": "shared_commondataserviceforapps",
             "operations": [
               {
                 "operationId": "CreateRecord"
@@ -41,11 +41,11 @@
         "displayName": "New starter onboarding",
         "environmentId": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c",
         "state": "Started",
-        "trigger": "shared_commondataserviceforapps",
+        "trigger": "commondataserviceforapps",
         "triggerOperation": "SubscribeWebhookTrigger",
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "connectorId": "shared_commondataserviceforapps",
             "operations": [
               {
                 "operationId": "SubscribeWebhookTrigger"
@@ -56,7 +56,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365users",
+            "connectorId": "shared_office365users",
             "operations": [
               {
                 "operationId": "UserProfile_V2"
@@ -64,7 +64,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_teams",
+            "connectorId": "shared_teams",
             "operations": [
               {
                 "operationId": "PostMessageToConversation"
@@ -72,7 +72,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_planner",
+            "connectorId": "shared_planner",
             "operations": [
               {
                 "operationId": "CreateTask_V3"
@@ -93,7 +93,7 @@
         "triggerOperation": null,
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "connectorId": "shared_commondataserviceforapps",
             "operations": [
               {
                 "operationId": "ListRecords"
@@ -110,11 +110,11 @@
         "displayName": "Old invoice parser",
         "environmentId": "0dcc71e3-a15b-59e5-8772-b8dcc6262cb9",
         "state": "Started",
-        "trigger": "shared_office365",
+        "trigger": "office365",
         "triggerOperation": "OnNewEmailV3",
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+            "connectorId": "shared_office365",
             "operations": [
               {
                 "operationId": "OnNewEmailV3"
@@ -122,7 +122,7 @@
             ]
           },
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_onedriveforbusiness",
+            "connectorId": "shared_onedriveforbusiness",
             "operations": [
               {
                 "operationId": "CreateFile"
@@ -140,15 +140,8 @@
         "environmentId": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c",
         "powerPlatformConnectors": [
           {
-            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
-            "operations": [
-              {
-                "operationId": "ListRecords"
-              },
-              {
-                "operationId": "UpdateRecord"
-              }
-            ]
+            "connectorId": "shared_commondataserviceforapps",
+            "operations": []
           }
         ]
       }
