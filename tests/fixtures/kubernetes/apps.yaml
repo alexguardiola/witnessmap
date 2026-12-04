@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: shop}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: notes-config, namespace: shop}
+data:
+  SEARCH_URL: "http://search.shop.svc.cluster.local:9200/_search?q=secret-query"
+  FEATURE_FLAG: "on"
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: notes-secret, namespace: shop}
+stringData:
+  DB_PASSWORD: FAKE-hunter2-not-real
+  TOKEN_URL: http://leak.example.com/FAKE-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notes-api, namespace: shop}
+spec:
+  replicas: 3
+  selector: {matchLabels: {app: notes-api}}
+  template:
+    metadata: {labels: {app: notes-api, tier: backend}}
+    spec:
+      containers:
+        - name: api
+          image: registry.example.com/acorn/notes-api:1.4.0@sha256:0123456789abcdef
+          env:
+            - {name: DB_HOST, value: "db:5432"}
+            - {name: LLM_URL, value: "http://gateway:4000/v1/chat/completions"}
+            - {name: HEALTH_URL, value: "http://gateway:4000/health"}
+            - {name: CACHE_ADDR, value: "cache"}
+            - {name: BILLING_URL, value: "https://billing.example.com:8443/pay?token=FAKE-abc"}
+            - {name: PLAIN, value: "just text"}
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: notes-secret, key: DB_PASSWORD}}}
+            - {name: SEARCH_URL, valueFrom: {configMapKeyRef: {name: notes-config, key: SEARCH_URL}}}
+          envFrom:
+            - configMapRef: {name: notes-config}
+            - secretRef: {name: notes-secret}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: db, namespace: shop}
+spec:
+  replicas: 1
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      containers: [{name: pg, image: "postgres:16"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cache, namespace: shop}
+spec:
+  template:
+    metadata: {labels: {app: cache}}
+    spec:
+      containers: [{name: r, image: "docker.io/library/redis:7"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway, namespace: shop}
+spec:
+  template:
+    metadata: {labels: {app: gateway}}
+    spec:
+      containers: [{name: g, image: "acorn/llm-gateway:2"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: search, namespace: shop}
+spec:
+  template:
+    metadata: {labels: {app: search}}
+    spec:
+      containers: [{name: s, image: "acorn/search:2"}]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: agent}
+spec:
+  template:
+    metadata: {labels: {app: agent}}
+    spec:
+      containers: [{name: a, image: "acorn/agent:1"}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: nightly-report, namespace: shop}
+spec:
+  schedule: "0 3 * * *"
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: r
+              image: acorn/report:1
+              env: [{name: API_URL, value: "http://notes-api/report"}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: debug, namespace: shop}
+spec:
+  containers: [{name: d, image: busybox}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: migrate, namespace: shop}
+spec:
+  template:
+    spec:
+      containers: [{name: m, image: acorn/migrate:1}]

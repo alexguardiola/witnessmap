@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: notes-api, namespace: shop}
+    spec: {selector: {app: notes-api}, ports: [{port: 80}]}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: db, namespace: shop}
+    spec: {selector: {app: db}}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: cache, namespace: shop}
+    spec: {selector: {app: cache}}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: gateway, namespace: shop}
+    spec: {selector: {app: gateway}}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: search, namespace: shop}
+    spec: {selector: {app: search}}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: orphan, namespace: shop}
+    spec: {selector: {app: nobody}}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: ext-billing, namespace: shop}
+    spec: {type: ExternalName, externalName: billing.example.com}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: ext-unknown, namespace: shop}
+    spec: {type: ExternalName, externalName: mystery.example.org}
+  - apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata: {name: web, namespace: shop}
+    spec:
+      rules:
+        - host: notes.example.com
+          http:
+            paths:
+              - {path: /, pathType: Prefix, backend: {service: {name: notes-api, port: {number: 80}}}}
+              - {path: /missing, pathType: Prefix, backend: {service: {name: ghost, port: {number: 80}}}}
+        - http:
+            paths:
+              - {path: /s, pathType: Prefix, backend: {service: {name: search, port: {number: 9200}}}}
+  - apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    metadata: {name: api-route, namespace: shop}
+    spec:
+      hostnames: [api.example.com]
+      rules:
+        - backendRefs: [{name: gateway, port: 4000}]
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: deny, namespace: shop}
+    spec: {podSelector: {}}
+  - apiVersion: example.com/v1
+    kind: Widget
+    metadata: {name: w1, namespace: shop}
+  - apiVersion: example.com/v1
+    kind: Widget
+    metadata: {name: w2, namespace: shop}
