@@ -10,6 +10,7 @@ Paths are relative to the config file. Every section is optional except `project
       crontab: crontab.txt        # crontab in `crontab -l` format
       systemd: systemd/           # directory with .timer and .service units
       code_root: .                # where the code the jobs run lives (for the verifier)
+      path_map: {/opt/lab: .}     # absolute paths in commands -> local copy of that code
   n8n:
     service: lab.n8n              # element id of the n8n service (from compose)
     exports: n8n/*.json           # workflow exports (n8n export:workflow or the editor's download)

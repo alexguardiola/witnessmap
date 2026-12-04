@@ -204,3 +204,4 @@ class Job:
     commands: list[str]    # crontab command or the service's ExecStart lines, as written
     enabled: bool
     code_root: str         # directory the job's relative paths and ~ resolve against
+    path_map: dict[str, str] = field(default_factory=dict)  # runtime path prefix -> local directory
