@@ -1,0 +1,5 @@
+# m h dom mon dow command
+MAILTO=""
+0 3 * * * /opt/acorn/scripts/backup.sh >> /var/log/backup.log 2>&1
+*/15 * * * * cd /opt/acorn && python3 -m tools.healthcheck
+# 0 4 * * 0 /opt/acorn/scripts/old-cleanup.sh

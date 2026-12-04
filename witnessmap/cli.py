@@ -1,0 +1,255 @@
+"""witnessmap: build a C4 map of your services and automations where every arrow says how it is known."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import __version__
+from .config import ConfigError, load
+from .emit import default_spec, spec_kinds, write_workspace
+from .model import FACTS, finalize, open_drift, to_json, validate_model
+from .redact import leaked
+
+LIKEC4_IMAGE = "likec4/likec4:1.61.1@sha256:46331bc9925a48fea4e5c1cbe32cd92954038463868637dee6497b706e0960b5"
+EXIT_OK, EXIT_STRICT, EXIT_SOURCE, EXIT_REJECTED, EXIT_USAGE = 0, 1, 2, 3, 64
+
+INIT_CONFIG = """\
+# Witnessmap config. Every path is relative to this file. Run `witnessmap generate` after editing.
+project: my-lab
+hosts:
+  server:
+    title: My server
+    compose: docker-compose.yml
+    # crontab: crontab.txt          # output of `crontab -l`
+    # systemd: systemd/             # copies of your .timer and .service units
+    # path_map: {/opt/app: .}       # absolute paths in job commands -> local copy of that code
+externals: {}
+jobs: {}
+invariants:
+  min_counts: {elements: 1}
+"""
+
+
+def _read_secrets(path: str | None) -> list[str]:
+    """Values from a KEY=value file, used only to check that none of them reached the model."""
+    if not path:
+        return []
+    values = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            value = line.split("=", 1)[1].strip().strip("'\"")
+            if len(value) >= 12 and not value.startswith(("http://", "https://")):
+                values.append(value)
+    return values
+
+
+def generate(args) -> int:
+    from .collectors import collect_all
+    from .invariants import check_invariants
+    from .verify import verify_jobs
+
+    cfg = load(args.config)
+    out = Path(args.out).resolve()
+    spec_path = cfg.root / "spec.c4"
+    spec = spec_path.read_text(encoding="utf-8") if spec_path.exists() else default_spec()
+
+    collected = collect_all(cfg)
+    g = collected.graph
+    verify_jobs(g, collected.jobs, cfg.section("jobs", {}), collected.resolver, cfg.section("hints", []), collected.webhooks)
+    finalize(g, cfg.section("accepted_drift", []))
+    model = to_json(g)
+
+    previous_path = out / "model.json"
+    previous = None
+    if previous_path.exists():
+        try:
+            previous = json.loads(previous_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            print("warning: the previous model.json is unreadable; the drop check is skipped", file=sys.stderr)
+
+    problems = validate_model(model, *spec_kinds(spec))
+    problems += check_invariants(model, cfg.section("invariants", {}), previous)
+    secrets = _read_secrets(args.secrets_file)
+    text = json.dumps(model, ensure_ascii=False)
+    problems += [f"a value from {args.secrets_file} (line {i + 1} of the non-URL values) appears in the model"
+                 for i in leaked(text, secrets)]
+
+    out.mkdir(parents=True, exist_ok=True)
+    if problems:
+        (out / "rejected.json").write_text(json.dumps(model, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("model rejected; the published map is unchanged:", file=sys.stderr)
+        for p in problems:
+            print(f"  - {p}", file=sys.stderr)
+        return EXIT_REJECTED
+    (out / "rejected.json").unlink(missing_ok=True)
+    previous_path.write_text(json.dumps(model, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_workspace(model, out / "likec4", spec, cfg.project)
+    _summary(model)
+    failed = [name for name, s in model["sources"].items() if not s.get("ok")]
+    if failed:
+        print(f"failed sources: {', '.join(failed)}", file=sys.stderr)
+        return EXIT_SOURCE
+    if args.strict and open_drift(model):
+        return EXIT_STRICT
+    return EXIT_OK
+
+
+def _summary(model: dict) -> None:
+    rels = model["relations"]
+    by_trust = {level: sum(1 for r in rels if r["verified"] == level) for level in ("config", "code", "attested", "declared")}
+    facts = sum(by_trust[level] for level in FACTS)
+    print(f"{len(model['elements'])} elements, {len(rels)} relations "
+          f"({facts} facts: {by_trust['config']} config + {by_trust['code']} seen in code; "
+          f"{by_trust['attested']} attested, {by_trust['declared']} declared only)")
+    drift = open_drift(model)
+    print(f"{len(drift)} open drift" + (" (run `witnessmap drift`)" if drift else ""))
+
+
+def _load_model(out: str) -> dict:
+    path = Path(out) / "model.json"
+    if not path.exists():
+        raise ConfigError(f"no {path}; run `witnessmap generate` first")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def drift(args) -> int:
+    model = _load_model(args.out)
+    entries = model["drift"] if args.all else open_drift(model)
+    if not entries:
+        print("no open drift")
+        return EXIT_OK
+    width = max(len(d["kind"]) for d in entries)
+    for d in entries:
+        status = f"  [accepted: {d['accepted']}]" if d.get("accepted") else ""
+        detail = f"  ({d['detail']})" if d["detail"] else ""
+        print(f"{d['kind']:<{width}}  {d['item']}{detail}{status}")
+    return EXIT_OK
+
+
+def explain(args) -> int:
+    model = _load_model(args.out)
+    ids = {el["id"]: el for el in model["elements"]}
+    target = args.element
+    if target not in ids:
+        close = [i for i in ids if target in i][:8]
+        print(f"no element {target!r}" + (f"; did you mean: {', '.join(close)}" if close else ""), file=sys.stderr)
+        return EXIT_USAGE
+    el = ids[target]
+    print(f"{el['id']}  [{el['kind']}]  {el['title']}")
+    if el["description"]:
+        print(f"  {el['description']}")
+    mark = {"config": "config ", "code": "code   ", "attested": "attest ", "declared": "UNPROVEN"}
+    for direction, key, other in (("out", "from", "to"), ("in", "to", "from")):
+        rels = [r for r in model["relations"] if r[key] == target or r[key].startswith(target + ".")]
+        if not rels:
+            continue
+        print(f"\n{direction}:")
+        for r in rels:
+            arrow = "->" if direction == "out" else "<-"
+            proof = f" kind:{r['kind_proof']}" if r.get("kind_proof") else ""
+            print(f"  {mark[r['verified']]} {r['kind']:<8} {arrow} {r[other]}  {r['title']}{proof}")
+            if r["evidence"]:
+                print(f"           {r['evidence']}")
+    return EXIT_OK
+
+
+def _docker(args_list: list[str], interactive: bool = False) -> int:
+    if not shutil.which("docker"):
+        print("docker is required for the LikeC4 site and MCP (or install likec4 with npm and run it yourself)", file=sys.stderr)
+        return EXIT_USAGE
+    return subprocess.call(["docker", "run", "--rm", *(["-i"] if interactive else []), *args_list])
+
+
+def site(args) -> int:
+    ws = (Path(args.out) / "likec4").resolve()
+    if not ws.is_dir():
+        print(f"no workspace at {ws}; run `witnessmap generate` first", file=sys.stderr)
+        return EXIT_USAGE
+    user = ["-u", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+    if args.serve:
+        print(f"serving the map on http://localhost:{args.port} (Ctrl+C to stop)")
+        return _docker([*user, "-p", f"127.0.0.1:{args.port}:5173", "-v", f"{ws}:/ws:ro", "-w", "/ws", LIKEC4_IMAGE,
+                        "serve", "--listen", "0.0.0.0", "--port", "5173"])
+    dist = (Path(args.out) / "site").resolve()
+    dist.mkdir(parents=True, exist_ok=True)
+    code = _docker(["--network", "none", *user, "-v", f"{ws}:/ws:ro", "-v", f"{dist}:/out", "-w", "/ws", LIKEC4_IMAGE,
+                    "build", "--base", "./", "--use-hash-history", "-t", "Witnessmap", "-o", "/out",
+                    *(["--output-single-file"] if args.single_file else [])])
+    if code == 0:
+        print(f"static site in {dist} (serve it with any web server)")
+    return code
+
+
+def mcp(args) -> int:
+    """Speak MCP on stdio: LikeC4's own read-only tools over the generated workspace."""
+    ws = (Path(args.out) / "likec4").resolve()
+    if not ws.is_dir():
+        print(f"no workspace at {ws}; run `witnessmap generate` first", file=sys.stderr)
+        return EXIT_USAGE
+    return _docker(["--network", "none", "-v", f"{ws}:/ws:ro", "-w", "/ws", LIKEC4_IMAGE, "mcp", "--stdio"], interactive=True)
+
+
+def init(args) -> int:
+    path = Path(args.dir) / "witnessmap.yaml"
+    if path.exists():
+        print(f"{path} already exists", file=sys.stderr)
+        return EXIT_USAGE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(INIT_CONFIG, encoding="utf-8")
+    (path.parent / "spec.c4").write_text(default_spec(), encoding="utf-8")
+    print(f"wrote {path} and spec.c4; edit the config, then run `witnessmap generate -c {path}`")
+    return EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="witnessmap", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"witnessmap {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("init", help="write a starter witnessmap.yaml and spec.c4")
+    p.add_argument("dir", nargs="?", default=".")
+    p.set_defaults(func=init)
+
+    p = sub.add_parser("generate", help="read the sources, verify the jobs and write model.json + LikeC4")
+    p.add_argument("-c", "--config", default="witnessmap.yaml")
+    p.add_argument("-o", "--out", default="out")
+    p.add_argument("--secrets-file", help="KEY=value file; publishing fails if any value appears in the model")
+    p.add_argument("--strict", action="store_true", help="exit 1 when there is open drift")
+    p.set_defaults(func=generate)
+
+    for name, func, text in (("drift", drift, "list what the map could not prove or place"),
+                             ("explain", explain, "show an element's relations and their evidence")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("-o", "--out", default="out")
+        if name == "drift":
+            p.add_argument("--all", action="store_true", help="include accepted drift")
+        else:
+            p.add_argument("element")
+        p.set_defaults(func=func)
+
+    p = sub.add_parser("site", help="build the browsable LikeC4 site (or --serve it) with the pinned LikeC4 image")
+    p.add_argument("-o", "--out", default="out")
+    p.add_argument("--serve", action="store_true")
+    p.add_argument("--single-file", action="store_true", help="one self-contained HTML file you can open or attach")
+    p.add_argument("--port", type=int, default=5173)
+    p.set_defaults(func=site)
+
+    p = sub.add_parser("mcp", help="run LikeC4's MCP server on stdio over the generated map")
+    p.add_argument("-o", "--out", default="out")
+    p.set_defaults(func=mcp)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+
+if __name__ == "__main__":
+    sys.exit(main())

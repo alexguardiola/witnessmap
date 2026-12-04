@@ -1,0 +1,90 @@
+# Acorn Lab: a fictional homelab to try Witnessmap in five minutes.
+# Everything below is either read from a file next to this one, or stated by a person with a reason.
+project: acorn-lab
+
+hosts:
+  lab:
+    title: Lab server
+    compose: docker-compose.yml
+    crontab: crontab.txt
+    systemd: systemd/
+    code_root: .
+    path_map: {/opt/acorn: .}   # the jobs run /opt/acorn/...; the same code lives here
+
+n8n:
+  service: lab.n8n
+  exports: n8n/*.json
+
+endpoints:
+  "192.0.2.20:11434": gpu.ollama   # the LLM gateway forwards to a GPU box no compose file describes
+
+externals:
+  telegram:
+    title: Telegram
+    description: Messages to the owner's phone
+    domains: [api.telegram.org]
+  feeds:
+    title: Reading feeds
+    domains: [feeds.example.org]
+
+people:
+  owner:
+    title: Owner
+    description: Runs the lab and reads the alerts
+
+elements:
+  gpu:
+    kind: host
+    title: GPU desktop
+  gpu.ollama:
+    kind: llmgateway
+    title: Ollama
+    technology: ollama
+    tags: [llm]
+
+relations:
+  - from: owner
+    to: lab.caddy
+    kind: calls
+    title: browser
+    verified: attested
+    reason: I open the notes app every day
+  - from: lab.caddy
+    to: lab.notes_api
+    kind: routes
+    title: notes.example.com
+    verified: attested
+    reason: reverse_proxy line in the Caddyfile, which Witnessmap does not read yet
+
+jobs:
+  lab.jobs.backup:
+    description: Nightly dump of the notes database, then a message to the owner
+    area: backups
+    touches:
+      - {to: lab.db, kind: reads, title: pg_dump}
+      - {to: telegram, kind: notifies, title: backup done}
+  lab.jobs.healthcheck:
+    description: Checks the notes API every 15 minutes and alerts when it does not answer
+    area: monitoring
+    touches:
+      - {to: lab.notes_api, kind: reads, title: health}
+      - {to: telegram, kind: notifies, title: alert}
+  lab.jobs.weekly_report:
+    description: Weekly numbers for the digest
+    area: reports
+    # Written from memory, and wrong on purpose: the script only reads the database, and it also calls n8n.
+    # `witnessmap drift` shows both mistakes.
+    touches:
+      - {to: lab.db, kind: writes, title: weekly counts}
+
+accepted_drift:
+  - kind: unresolved_env_url
+    item: lab.n8n.WEBHOOK_URL
+    reason: n8n's own public address, not a dependency
+
+invariants:
+  min_counts: {job: 3, workflow: 3, elements: 15}
+  must_have:
+    - {from: lab.jobs.backup, to: lab.db}
+    - {element: lab.n8n}
+  max_drop_pct: 30

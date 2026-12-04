@@ -13,11 +13,10 @@ from urllib.parse import urlsplit
 from ..config import Config
 from ..model import Graph, ident, is_within
 from ..redact import redact
-from ..resolve import Resolver, urls_in
+from ..resolve import Resolver, is_model_call, urls_in
 from . import unique_id
 
 WEBHOOK_URL = re.compile(r"^/webhook(?:-test|-waiting)?/(.+?)/*$")
-LLM_PATH = re.compile(r"(?:^|/)(?:chat/completions|completions|embeddings|api/chat|api/generate|v1/messages)/?$")
 ENV_NAME = re.compile(r"\$env\.(\w+)|\$env\[['\"](\w+)['\"]\]")
 SCHEDULE_NODES = ("scheduletrigger", "cron")
 TELEGRAM_HOST = "api.telegram.org"
@@ -194,5 +193,5 @@ def _url_relation(g: Graph, resolver: Resolver, wf: Workflow, url: str, evidence
     elif target is None:
         g.note("unresolved_url", eid, hostport or "no host")
     elif not is_within(target, service):
-        is_llm = LLM_PATH.search(urlsplit(url).path.lower()) and "llm" in g.elements.get(target, {}).get("tags", [])
+        is_llm = is_model_call(url, g.elements.get(target, {}).get("tags", []))
         g.rel(eid, target, "llm" if is_llm else "calls", "model call" if is_llm else "HTTP", "n8n", evidence=evidence)

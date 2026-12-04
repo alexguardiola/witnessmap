@@ -1,0 +1,7 @@
+[Unit]
+Description=Weekly usage report
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/acorn
+ExecStart=/opt/acorn/scripts/weekly-report.sh

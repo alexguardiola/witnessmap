@@ -1,0 +1,82 @@
+{
+  "id": "wf02",
+  "name": "Weekly digest",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "path": "weekly-digest",
+        "httpMethod": "POST"
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "node-webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://llm-gateway:4000/v1/chat/completions",
+        "jsonBody": "={\"model\":\"local\"}"
+      },
+      "name": "Summarise",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "node-summarise"
+    },
+    {
+      "parameters": {
+        "chatId": "={{$env.OWNER_CHAT}}",
+        "text": "={{$json.choices[0].message.content}}"
+      },
+      "name": "Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "node-telegram",
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Owner bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Summarise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "tags": []
+}

@@ -363,3 +363,18 @@ def test_a_failing_powerplatform_input_fails_only_that_source(tmp_path):
     assert c.graph.sources["powerplatform"]["ok"] is False
     assert "inventory-3.json" in c.graph.sources["powerplatform"]["error"]
     assert c.graph.sources["n8n"]["ok"] is True
+
+
+def test_env_url_with_a_model_api_path_to_an_llm_service_is_an_llm_relation(tmp_path):
+    compose = """services:
+  app:
+    image: ghcr.io/example/app:1
+    environment:
+      MODEL_URL: http://gateway:4000/v1/chat/completions
+      GATEWAY_HEALTH: http://gateway:4000/health
+  gateway:
+    image: ghcr.io/berriai/litellm:main
+"""
+    c, _ = build(tmp_path, files={"lab/docker-compose.yml": compose})
+    got = sorted((r["kind"], r["title"]) for r in rels(c, **{"from": "lab.app", "to": "lab.gateway"}))
+    assert got == [("calls", "GATEWAY_HEALTH"), ("llm", "MODEL_URL")]

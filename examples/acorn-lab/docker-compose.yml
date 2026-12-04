@@ -1,0 +1,33 @@
+# Acorn Lab: a fictional small server. Witnessmap reads this file; nothing here needs to run.
+services:
+  caddy:
+    image: caddy:2.8
+    ports: ["80:80", "443:443"]
+    depends_on: [notes-api, n8n]
+  notes-api:
+    image: ghcr.io/example/notes-api:1.4
+    container_name: notes-api
+    environment:
+      DATABASE_HOST: db
+      SEARCH_URL: http://search:7700
+      SUMMARY_MODEL_URL: http://llm-gateway:4000/v1/chat/completions
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16
+    container_name: db
+  search:
+    image: getmeili/meilisearch:v1.10
+  llm-gateway:
+    image: ghcr.io/berriai/litellm:main-v1.50.0
+    environment:
+      OLLAMA_API_BASE: http://192.0.2.20:11434
+  n8n:
+    image: n8nio/n8n:1.70.0
+    environment:
+      WEBHOOK_URL: https://automations.example.com/
+  uptime:
+    image: ghcr.io/example/uptime-pinger:0.3
+    environment:
+      ALERT_WEBHOOK: http://n8n:5678/webhook/uptime-alert

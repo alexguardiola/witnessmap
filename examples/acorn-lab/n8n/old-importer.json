@@ -1,0 +1,46 @@
+{
+  "id": "wf04",
+  "name": "Old importer",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "node-manual"
+    },
+    {
+      "parameters": {
+        "url": "http://notes-api:8000/api/import"
+      },
+      "name": "Import",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "node-import"
+    }
+  ],
+  "connections": {
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "Import",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "tags": []
+}

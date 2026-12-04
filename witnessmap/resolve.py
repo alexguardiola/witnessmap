@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 URL_RE = re.compile(r"https?://[^\s'\"`<>)\]}]+")
+LLM_PATH = re.compile(r"(?:^|/)(?:chat/completions|completions|embeddings|api/chat|api/generate|v1/messages)/?$")
 
 
 class Resolver:
@@ -49,3 +50,8 @@ class Resolver:
 
 def urls_in(text: str) -> list[str]:
     return URL_RE.findall(text)
+
+
+def is_model_call(url: str, target_tags) -> bool:
+    """A model API path on an element tagged `llm`; a health check on the same host stays a plain call."""
+    return bool(LLM_PATH.search(urlsplit(url).path.lower())) and "llm" in target_tags

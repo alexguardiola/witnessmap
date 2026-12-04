@@ -8,7 +8,7 @@ import yaml
 
 from ..config import Config
 from ..model import Graph, ident, is_within
-from ..resolve import Resolver, urls_in
+from ..resolve import Resolver, is_model_call, urls_in
 from . import unique_id
 from .n8n import webhook_target
 
@@ -109,7 +109,8 @@ def add_relations(g: Graph, resolver: Resolver, ch: ComposeHost, webhooks: dict[
                 if target == "":
                     g.note("unresolved_env_url", f"{eid}.{key}", _hostport(resolver, url))
                 elif target and not is_within(target, eid) and not is_within(eid, target):
-                    g.rel(eid, target, "calls", key, ch.source, evidence=f"{ch.file}: services.{name}.environment.{key}")
+                    kind = "llm" if is_model_call(url, g.elements.get(target, {}).get("tags", [])) else "calls"
+                    g.rel(eid, target, kind, key, ch.source, evidence=f"{ch.file}: services.{name}.environment.{key}")
                     count += 1
     return count
 
