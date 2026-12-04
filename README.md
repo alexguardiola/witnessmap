@@ -100,7 +100,7 @@ out:
            tools/notify.py:11: request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=body,
 ```
 
-The webhook path in the drift line is replaced with `…`: paths, query strings and tokens never reach the map.
+The webhook path in the drift line is replaced with `…`. Evidence lines are quoted code with webhook paths, query strings and credentials removed; the rest of a URL path is quoted as written, so look at the output before you publish a map (see [Security notes](#security-notes)).
 
 Browse it:
 
@@ -201,7 +201,7 @@ flowchart LR
 ```
 
 1. **Collect.** Each source fills one graph. A source that fails is recorded as failed and never aborts the others; anything that cannot be placed becomes drift instead of disappearing.
-2. **Resolve.** URLs, service names and container names become elements through an `endpoints` table, the Compose service names and the domains of your externals. Only `host:port` is kept, never the path.
+2. **Resolve.** URLs, service names and container names become elements through an `endpoints` table, the Compose service names and the domains of your externals. For the element a URL resolves to, and for drift about hosts nobody owns, only `host:port` is kept, never the path.
 3. **Verify.** For every job: parse the command (cron line or `ExecStart`), map runtime paths to your local copy (`path_map`), follow shell scripts and Python imports (up to 60 files), and collect evidence: URLs, `docker exec|restart|cp …` targets, n8n webhook calls matched to the exact workflow, and your own `hints`. Comments and `witnessmap: off` regions are ignored.
 4. **Judge.** A declared relation with evidence becomes `code`; without evidence it stays `declared` (or `attested`, if you gave a reason) and is reported. Evidence for something you did not declare becomes a `touches_candidate`. The evidence lines also prove the **kind**: writes, reads, notifies or model calls.
 5. **Observe.** Runtime exports confirm relations, add the traffic nobody documented and name the relations that stayed silent; run history sets each job's health.
@@ -368,6 +368,7 @@ On a desktop (Ryzen 7 7800X3D, Python 3.12): `witnessmap generate` takes about 0
 
 - Witnessmap only reads. It runs nothing from your jobs and needs no credentials.
 - Evidence lines are redacted (credentials inside URLs, query strings, webhook paths, `Authorization` headers, `curl -u`, `auth=(…)`, `token=`/`password=`-style values including names like `DB_PASSWORD`, long random strings) and capped at 120 characters.
+- Redaction is pattern matching, not a guarantee. A URL path that is itself a secret and shorter than 32 characters (a reset link, a short token in the path) is quoted as written. Pass `--secrets-file` and read the evidence before publishing a map outside your team.
 - `--secrets-file .env` blocks publishing if any value of 12+ characters from that file appears anywhere in the model. The report names the value by its position, never its content, and `rejected.json` holds only the reasons, not the model.
 - n8n `credentials` blocks are skipped; Power Platform person fields are never read; Kubernetes Secrets and `secretKeyRef` values are never read; from a Terraform state only resource addresses, types and the hostnames resources expose are used, and keys marked sensitive are skipped; Healthchecks ping URLs are never read.
 - From a runtime export only two names, a count and a date are kept. Names that are not plain host-like tokens are not printed.

@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- README: the redaction description no longer says that URL paths never reach the map. Evidence lines quote code; webhook paths, query strings and credentials are removed, other paths are not.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
