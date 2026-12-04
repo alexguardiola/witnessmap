@@ -1,0 +1,25 @@
+{
+  "format_version": "1.0",
+  "terraform_version": "1.9.8",
+  "values": {
+    "root_module": {
+      "resources": [
+        {"address": "aws_db_instance.catalog", "mode": "managed", "type": "aws_db_instance", "name": "catalog",
+         "provider_name": "registry.terraform.io/hashicorp/aws",
+         "values": {"identifier": "orchard-catalog", "address": "orchard-catalog.db.example.net", "port": 5432, "engine": "postgres", "password": "not-a-real-password"},
+         "sensitive_values": {"password": true},
+         "depends_on": ["aws_security_group.data"]},
+        {"address": "aws_security_group.data", "mode": "managed", "type": "aws_security_group", "name": "data",
+         "provider_name": "registry.terraform.io/hashicorp/aws", "values": {"name": "orchard-data"}, "sensitive_values": {}},
+        {"address": "aws_s3_bucket.product_images", "mode": "managed", "type": "aws_s3_bucket", "name": "product_images",
+         "provider_name": "registry.terraform.io/hashicorp/aws",
+         "values": {"bucket": "orchard-product-images", "bucket_regional_domain_name": "orchard-product-images.storage.example.net"},
+         "sensitive_values": {}},
+        {"address": "aws_lb.edge", "mode": "managed", "type": "aws_lb", "name": "edge",
+         "provider_name": "registry.terraform.io/hashicorp/aws",
+         "values": {"name": "orchard-edge", "dns_name": "orchard-edge.lb.example.net"}, "sensitive_values": {},
+         "depends_on": ["aws_security_group.data"]}
+      ]
+    }
+  }
+}

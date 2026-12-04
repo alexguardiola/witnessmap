@@ -445,7 +445,7 @@ def _nginx_include(g, tree, node, depth, chain, budget):
     return (merged, chain + tuple(("f", str(f.resolve())) for f in files)) if merged else None
 
 
-def _labels(svc: dict) -> dict[str, str]:
+def traefik_labels(svc: dict) -> dict[str, str]:
     raw = svc.get("labels")
     if isinstance(raw, dict):
         items = [(str(k), v) for k, v in raw.items()]
@@ -464,7 +464,7 @@ def _hosts(rule: str) -> list[str]:
 
 def collect_traefik(g: Graph, resolver: Resolver, ch: ComposeHost) -> int:
     fname = Path(ch.file).name
-    labelled = {n: _labels(s) for n, s in ch.services.items() if isinstance(s, dict) and n in ch.ids}
+    labelled = {n: traefik_labels(s) for n, s in ch.services.items() if isinstance(s, dict) and n in ch.ids}
     labelled = {n: lab for n, lab in labelled.items() if lab and lab.get("traefik.enable", "").lower() != "false"}
     proxies = [ch.ids[n] for n, s in ch.services.items()
                if isinstance(s, dict) and n in ch.ids and image_name(str(s.get("image") or "")) == "traefik"]

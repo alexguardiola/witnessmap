@@ -1,0 +1,16 @@
+{
+  "data": [
+    {"parent": "browser", "child": "caddy", "callCount": 5120},
+    {"parent": "caddy", "child": "notes-api", "callCount": 4210},
+    {"parent": "caddy", "child": "n8n", "callCount": 310},
+    {"parent": "notes-api", "child": "db", "callCount": 18244},
+    {"parent": "notes-api", "child": "llm-gateway", "callCount": 96},
+    {"parent": "llm-gateway", "child": "ollama", "callCount": 96},
+    {"parent": "uptime", "child": "n8n", "callCount": 672},
+    {"parent": "n8n", "child": "api.telegram.org", "callCount": 41},
+    {"parent": "n8n", "child": "feeds.example.org", "callCount": 28},
+    {"parent": "n8n", "child": "llm-gateway", "callCount": 7},
+    {"parent": "n8n", "child": "notes-api", "callCount": 28},
+    {"parent": "uptime", "child": "notes-api", "callCount": 672}
+  ]
+}

@@ -1,0 +1,47 @@
+# Orchard Cloud: a fictional shop on Kubernetes, with its cloud resources in Terraform and a week of network flows.
+# Everything below is either read from a file next to this one, or stated by a person with a reason.
+project: orchard-cloud
+
+kubernetes:
+  manifests: k8s/*.yaml          # `kubectl get deploy,sts,svc,ing,cronjob,cm -A -o yaml`, or the manifests in git
+  cluster: orchard
+  title: Orchard cluster
+
+terraform:
+  state: infra/state.json        # `terraform show -json > state.json`
+  id: cloud
+  title: Cloud account
+
+# What the network saw: `hubble observe --since 168h -o json > flows.jsonl`
+runtime:
+  hubble: runtime/flows.jsonl
+  window: 7 days
+
+externals:
+  payments:
+    title: Payments provider
+    domains: [api.payments.example.org]
+
+people:
+  shopper:
+    title: Shopper
+
+relations:
+  - from: shopper
+    to: orchard.shop.shop
+    kind: calls
+    title: shop.example.com
+    verified: attested
+    reason: public traffic enters through the ingress; the flows export starts inside the cluster
+  - from: orchard.shop.catalog
+    to: orchard.shop.cart
+    kind: calls
+    title: stock reservations
+    # Written from memory. The flows show the call goes the other way: see `witnessmap drift`.
+
+invariants:
+  min_counts: {service: 3, datastore: 2}
+  must_have:
+    - {from: orchard.shop.storefront, to: orchard.shop.catalog}
+  min_fact_pct: 80
+  max_drop_pct: 30

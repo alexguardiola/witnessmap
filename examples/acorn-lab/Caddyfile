@@ -1,0 +1,18 @@
+# Acorn Lab's public names. Witnessmap reads the routes; nothing here needs to run.
+{
+	email admin@example.com
+}
+
+notes.example.com {
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy notes-api:8080
+	}
+	handle {
+		reverse_proxy notes-api:8080
+	}
+}
+
+automations.example.com {
+	reverse_proxy n8n:5678
+}

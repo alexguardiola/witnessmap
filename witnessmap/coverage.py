@@ -21,6 +21,11 @@ UNMAPPED_DRIFT = ("unknown_resource_type", "unknown_manifest_kind")
 UNREAD_CODE_DRIFT = ("job_code_not_found",)
 
 
+def _declared_only(el: dict) -> bool:
+    """Infrastructure resources that are not workloads (a security group, a DNS zone): they make no calls."""
+    return el["source"].startswith("terraform") and el["kind"] == "service"
+
+
 def compute(cfg: Config, g: Graph, runtime: Stats | None, health: dict | None) -> None:
     """Fill `g.coverage` and `g.blind_spots`. Call it after finalize, so it counts what will be published."""
     failed = sorted(name for name, info in g.sources.items() if not info.get("ok"))
@@ -35,7 +40,8 @@ def compute(cfg: Config, g: Graph, runtime: Stats | None, health: dict | None) -
                 "no runtime export is configured: every relation is a statement about files, not about traffic")
     else:
         for eid, el in sorted(live.items()):
-            if el["kind"] in RUNTIME_KINDS and not any(is_within(seen, eid) for seen in runtime.seen_elements):
+            if el["kind"] in RUNTIME_KINDS and not _declared_only(el) \
+                    and not any(is_within(seen, eid) for seen in runtime.seen_elements):
                 g.blind("not_seen_at_runtime", eid, "no runtime export mentions it, so its traffic is unknown")
         if runtime.unresolved:
             g.blind("runtime_names_unresolved", cfg.project,
@@ -43,7 +49,7 @@ def compute(cfg: Config, g: Graph, runtime: Stats | None, health: dict | None) -
 
     callers = runtime.callers if runtime else set()
     for eid, el in sorted(live.items()):
-        if el["kind"] in CALLER_KINDS and not any(is_within(src, eid) for src in outgoing_facts) \
+        if el["kind"] in CALLER_KINDS and not _declared_only(el) and not any(is_within(src, eid) for src in outgoing_facts) \
                 and not any(is_within(eid, c) for c in callers):
             g.blind("calls_unknown", eid, "its own code is not read and nothing observed it: what it calls is unknown")
         if el["kind"] == "proxy" and not any(r["from"] == eid and r["kind"] == "routes" and r["verified"] in FACTS
