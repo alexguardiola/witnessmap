@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/banner.png" alt="Witnessmap: a pixel-art owl next to a small map where a solid arrow is marked 'seen in code' and a dashed one 'declared only'" width="100%">
+  <a href="https://alexguardiola.github.io/witnessmap/"><img src="docs/img/banner.svg" alt="Witnessmap: a pixel-art owl watches a small map draw itself. One arrow is seen in code, one is declared only, and one that claims writes turns out to read: kind contradicted." width="100%"></a>
 </p>
 
 <h3 align="center">A C4 map of your services and automations, generated from what is really there, where every arrow carries its proof.</h3>
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> · <a href="#how-it-works">How it works</a> · <a href="#configuration">Configuration</a> · <a href="#power-platform">Power Platform</a> · <a href="#for-agents-mcp">For agents (MCP)</a> · <a href="#limitations">Limitations</a>
+  <a href="https://alexguardiola.github.io/witnessmap/"><b>Live map</b></a> · <a href="#quick-start">Quick start</a> · <a href="#how-it-works">How it works</a> · <a href="#configuration">Configuration</a> · <a href="#power-platform">Power Platform</a> · <a href="#for-agents-mcp">For agents (MCP)</a> · <a href="#limitations">Limitations</a>
 </p>
 
 Architecture diagrams drift the day after you draw them, and a diagram that is wrong looks exactly like one that is right. Witnessmap builds the map from the files that already run your systems (Docker Compose, crontabs, systemd timers, n8n workflow exports, a Power Platform inventory) and says, for every relation, how it is known:
@@ -28,6 +28,10 @@ When the code and the documentation disagree, you get **drift** instead of a pre
 
 <p align="center">
   <img src="docs/img/view-jobs.png" alt="LikeC4 view of three scheduled jobs: backup reads the database and notifies Telegram, healthcheck reads the notes API, and weekly-report has a red arrow to the database labelled 'weekly counts (kind contradicted)'" width="100%">
+</p>
+
+<p align="center">
+  Explore both examples live, built from this repository on every push: <a href="https://alexguardiola.github.io/witnessmap/">Acorn Lab</a> (a homelab) · <a href="https://alexguardiola.github.io/witnessmap/example-co/">Example Co</a> (Power Platform)
 </p>
 
 ## Features
@@ -223,7 +227,7 @@ On a desktop (Ryzen 7 7800X3D, Python 3.12): `witnessmap generate` takes about 0
 witnessmap/        the package: model, config, collectors/, verify, invariants, emit, cli, spec.c4
 examples/          acorn-lab (fictional homelab) and example-co (fictional Power Platform tenant)
 tests/             pytest suite with fictional fixtures
-docs/art/          pixelart.py, which draws the owl and the banner
+docs/art/          pixelart.py, which draws the owl, the banner and its animated SVG
 ```
 
 ## License

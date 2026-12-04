@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Animated README banner (`docs/img/banner.svg`), drawn by `docs/art/pixelart.py` from the same layers as `banner.png`; it holds the final frame when the viewer prefers reduced motion.
+- Both examples published as live LikeC4 sites on GitHub Pages, rebuilt on every push to `main`.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
