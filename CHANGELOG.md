@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-04
 
 ### Added
 
@@ -16,15 +16,14 @@ All notable changes to this project are documented here. The format follows [Kee
 - `witnessmap suggest` (what to change for each open drift entry, also as JSON) and `witnessmap export` (Mermaid).
 - `witnessmap mcp --server witnessmap`: an MCP server over `model.json` with `impact`, `path`, `drift` and `coverage` (optional extra `witnessmap[mcp]`).
 - A reusable GitHub Action (`action.yml`) and the Orchard Cloud example.
+- Animated README banner (`docs/img/banner.svg`), drawn by `docs/art/pixelart.py` from the same layers as `banner.png`; it holds the final frame when the viewer prefers reduced motion.
+- The examples published as live LikeC4 sites on GitHub Pages, rebuilt on every push to `main`.
 
 ### Changed
 
 - `model.json` is now `schema_version` 2: relations have a `runtime` field and may be `observed`; `coverage` and `blind_spots` are new top-level keys. Anything that reads `model.json` and checks the version or the list of trust levels needs updating.
 - `generate` prints two more lines (runtime and blind spots) and writes `report.html`.
 - Acorn Lab now has four seeded findings instead of two, and its proxy routes come from a Caddyfile instead of an attested relation.
-
-- Animated README banner (`docs/img/banner.svg`), drawn by `docs/art/pixelart.py` from the same layers as `banner.png`; it holds the final frame when the viewer prefers reduced motion.
-- Both examples published as live LikeC4 sites on GitHub Pages, rebuilt on every push to `main`.
 
 ## [0.1.0] - 2026-12-04
 
