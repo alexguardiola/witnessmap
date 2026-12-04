@@ -13,7 +13,8 @@
 
 An export only proves what it saw. A relation the export confirms becomes a fact (`observed`); traffic no source
 explains is added to the map and reported; a modelled relation that an instrumented caller never made in the window
-is reported as silent. Names are resolved like URLs are: `names`, then the endpoints table, service names and
+is reported as silent. An edge between two services explains the relations of what is inside them (a workflow, a
+job) without proving any of them: those keep their trust level. Names are resolved like URLs are: `names`, then the endpoints table, service names and
 external domains. Only the two names, a count and a date are ever kept from an export.
 """
 from __future__ import annotations
@@ -262,9 +263,12 @@ def apply(cfg: Config, g: Graph, resolver: Resolver, edges: list[Edge]) -> Stats
             stats.explained += 1
             for r in matches:
                 confirmed.add(id(r))
-                r["runtime"] = record
-                if r["verified"] in CLAIMS:
-                    r.update(verified="observed", evidence=_evidence(edge))
+                # Only an edge at least as specific as the relation proves it. `n8n -> telegram` explains the
+                # traffic of every workflow that notifies Telegram, and proves none of them in particular.
+                if is_within(src, r["from"]) and is_within(dst, r["to"]):
+                    r["runtime"] = record
+                    if r["verified"] in CLAIMS:
+                        r.update(verified="observed", evidence=_evidence(edge))
             continue
         stats.unexplained += 1
         rel = g.rel(src, dst, "calls", "observed traffic", f"runtime:{edge.source}", evidence=_evidence(edge),

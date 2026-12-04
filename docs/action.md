@@ -38,6 +38,13 @@ Outputs: `exit-code`, `open-drift`, `fact-pct`, `explained-pct`, `site-path`.
 The job fails when the model is rejected (exit 3: schema, invariants or the secrets gate; nothing is published), when
 a source failed (exit 2) and, with `strict`, when there is open drift (exit 1).
 
+## Before you run it on pull requests
+
+The action reads whatever `witnessmap.yaml` points at, with the permissions of the job. Run it on `pull_request`,
+not `pull_request_target`, for changes from forks, give that job no secrets and no write permissions, and do not
+run it for untrusted pull requests on self-hosted runners. The drift issue is for the scheduled run on your default
+branch.
+
 ## Where the inputs come from
 
 Witnessmap reads saved files. The schedule that refreshes them is yours: a step before the action that runs, with

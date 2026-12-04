@@ -175,6 +175,8 @@ def _runtime_line(seen: dict | None) -> str:
 
 def coverage_cmd(args) -> int:
     model = _load_model(args.out)
+    if "coverage" not in model or "blind_spots" not in model:
+        raise ConfigError("this model.json was written by an older Witnessmap; run `witnessmap generate` again")
     if args.json:
         print(json.dumps({"coverage": model["coverage"], "blind_spots": model["blind_spots"]}, indent=2, ensure_ascii=False))
         return EXIT_OK

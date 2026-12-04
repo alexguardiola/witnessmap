@@ -177,7 +177,9 @@ For each observed edge between two known elements:
 
 And in the other direction: a relation whose caller does appear in the export making other calls, and which was not seen, is reported as `relation_silent`. A caller that never appears in the export is never called silent, because nothing can be said about it.
 
-Runtime evidence is per service. When a trace says `n8n` called Telegram, every workflow relation from n8n to Telegram is confirmed together.
+Runtime evidence is as fine as the export. When a trace says `n8n` called Telegram, that traffic is explained by the workflows that notify Telegram, and none of them is called silent; but it proves no workflow in particular, so each keeps its own trust level. Only an edge at least as specific as the relation turns a claim into `observed`.
+
+`explained_pct` counts edges between two known elements. Edges that name something unknown are counted apart, as unresolved.
 
 ## Health
 

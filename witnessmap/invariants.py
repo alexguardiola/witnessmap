@@ -44,15 +44,17 @@ def check_invariants(model: dict, rules: dict | None, previous: dict | None) -> 
                 failures.append(f"source {name} found nothing")
 
     cover = model.get("coverage") or {}
-    for rule, value, label in (
-            ("min_fact_pct", (cover.get("relations") or {}).get("fact_pct"), "of the relations are facts"),
-            ("min_explained_pct", (cover.get("runtime") or {}).get("explained_pct"), "of the observed traffic is explained")):
+    counts, seen = cover.get("relations") or {}, cover.get("runtime") or {}
+    resolved = (seen.get("explained") or 0) + (seen.get("unexplained") or 0)
+    for rule, part, whole, label in (
+            ("min_fact_pct", counts.get("facts") or 0, counts.get("total") or 0, "of the relations are facts"),
+            ("min_explained_pct", seen.get("explained") or 0, resolved, "of the observed traffic is explained")):
         if rules.get(rule) is None:
             continue
-        if value is None:
+        if not whole:
             failures.append(f"{rule}: not measurable in this run")
-        elif value < rules[rule]:
-            failures.append(f"{rule}: {value:g}% {label}, need at least {rules[rule]:g}%")
+        elif part * 100 / whole < rules[rule]:      # the exact share, not the rounded one that is displayed
+            failures.append(f"{rule}: {round(part * 100 / whole, 1):g}% {label}, need at least {rules[rule]:g}%")
     spots = len(model.get("blind_spots") or [])
     if rules.get("max_blind_spots") is not None and spots > rules["max_blind_spots"]:
         failures.append(f"max_blind_spots: {spots} blind spots, at most {rules['max_blind_spots']:g} allowed")

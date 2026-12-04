@@ -30,6 +30,11 @@ def _pair(item: str) -> tuple[str, str]:
     return (match.group(1), match.group(2)) if match else (item, "")
 
 
+def _flat(text) -> str:
+    """One line, whatever the model holds: a newline inside an item could otherwise forge YAML or a whole entry."""
+    return re.sub(r"[\x00-\x1f\x7f\u2028\u2029]+", " ", str(text)).strip()
+
+
 def _one(entry: dict) -> tuple[str, str, str]:
     kind, item, detail = entry["kind"], entry["item"], entry["detail"]
     src, dst = _pair(item)
@@ -53,7 +58,7 @@ def _one(entry: dict) -> tuple[str, str, str]:
         return ("Nobody documented this job. List what it touches, or state that it touches nothing.",
                 f"jobs:\n  {item}:\n    touches: []", "choose")
     if kind == "job_config_unmatched":
-        return ("The config describes a job no source found. Fix its id or remove the entry.", f"jobs:\n  # remove: {item}", "choose")
+        return ("The config describes a job no source found. Fix its id or remove the entry.", f"jobs:\n  # remove: {_quote(item)}", "choose")
     if kind == "observed_unmodeled":
         return ("Traffic was seen that no source explains. State the relation (it is then confirmed by the runtime "
                 "export), or accept it with a reason.",
@@ -72,7 +77,7 @@ def _one(entry: dict) -> tuple[str, str, str]:
                 "choose")
     if kind == "accepted_drift_stale":
         return ("This accepted entry matches nothing any more. Remove it from accepted_drift.",
-                f"accepted_drift:\n  # remove: {item}", "exact")
+                f"accepted_drift:\n  # remove: {_quote(item)}", "exact")
     if kind in ("accepted_without_reason", "missing_reason"):
         return ("Every accepted or ignored entry needs a reason. Add one.", "", "exact")
     if kind == "health_check_unmatched":
@@ -86,10 +91,10 @@ def _one(entry: dict) -> tuple[str, str, str]:
 
 def suggestions(model: dict) -> list[dict]:
     out = []
-    for entry in open_drift(model):
+    for raw in open_drift(model):
+        entry = {key: _flat(raw.get(key, "")) for key in ("kind", "item", "detail")}
         action, snippet, choice = _one(entry)
-        out.append({"kind": entry["kind"], "item": entry["item"], "detail": entry["detail"], "action": action,
-                    "yaml": snippet, "choice": choice})
+        out.append({**entry, "action": action, "yaml": snippet, "choice": choice})
     return out
 
 

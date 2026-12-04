@@ -6,6 +6,8 @@ input never stops the others. Whatever cannot be placed becomes `graph.note(...)
 from dataclasses import dataclass, field
 from typing import Callable
 
+import yaml
+
 from ..config import Config
 from ..model import Graph, Job
 from ..resolve import Resolver
@@ -22,7 +24,15 @@ def unique_id(base: str, seen: set[str]) -> str:
 
 
 def describe_error(exc: Exception, cfg: Config) -> str:
-    """One line for model.json: the error without the machine's absolute config directory."""
+    """One line for model.json: the error without the machine's absolute config directory.
+
+    A YAML error message quotes the line it failed on, which may be the very secret the file holds: only its
+    position is kept.
+    """
+    if isinstance(exc, yaml.YAMLError):
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        return f"{type(exc).__name__}: invalid YAML{where}"
     return f"{type(exc).__name__}: {exc}".replace(str(cfg.root), ".")
 
 

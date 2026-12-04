@@ -105,6 +105,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        GH_REPO: ${{ github.repository }}
         WM_OUT: ${{ inputs.out }}
         WM_DRIFT: ${{ steps.numbers.outputs.drift }}
       run: |
