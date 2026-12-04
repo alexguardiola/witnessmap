@@ -133,7 +133,8 @@ background:var(--surface);color:var(--ink);cursor:pointer}
 .more{color:var(--muted);margin:8px 0 0;font-size:.875rem}
 details{margin-top:18px}
 summary{cursor:pointer;font-weight:600}
-@media (max-width:480px){.blind{padding:16px}table.stack thead{position:absolute;left:-9999px}
+.nowrap{white-space:nowrap}
+@media (max-width:480px){.nowrap{white-space:normal}.blind{padding:16px}table.stack thead{position:absolute;left:-9999px}
 table.stack tr{display:block;padding:10px 0;border-top:1px solid var(--line)}
 table.stack td{display:block;border:0;padding:1px 4px}table.stack td:first-child{font-weight:700}}
 @media print{:root{--bg:#fff;--surface:#fff;--ink:#000;--muted:#333;--line:#bbb}.btn,.chips{display:none!important}
@@ -264,9 +265,10 @@ def _runtime_section(cov: dict | None, model: dict, names: dict[str, str]) -> st
              "checkable relations were silent in the window</li>"
              f"<li>Evidence from {sources}</li></ul>")
     drift = [d for d in model.get("drift") or [] if not d.get("accepted")]
-    unexplained = [d for d in drift if d.get("kind") == "observed_unresolved"]
+    unexplained = [d for d in drift if d.get("kind") in ("observed_unmodeled", "observed_unresolved")]
     silent = [d for d in drift if d.get("kind") == "relation_silent"]
-    seen = sorted((r for r in model.get("relations") or [] if r.get("verified") == "observed"),
+    seen = sorted((r for r in model.get("relations") or []
+                   if r.get("verified") == "observed" and not str(r.get("source", "")).startswith("runtime:")),
                   key=lambda r: (-int((r.get("runtime") or {}).get("count") or 0), str(r.get("from")), str(r.get("to"))))
 
     def items(rows: list[dict], line) -> str:
@@ -286,7 +288,7 @@ def _runtime_section(cov: dict | None, model: dict, names: dict[str, str]) -> st
 
     cols = (f"<div><h3>Unexplained traffic</h3>{items(unexplained, drift_line)}</div>"
             f"<div><h3>Silent arrows</h3>{items(silent, drift_line)}</div>"
-            f"<div><h3>Seen at runtime</h3>{items(seen, seen_line)}</div>")
+            f"<div><h3>Claims the traffic confirmed</h3>{items(seen, seen_line)}</div>")
     return head + f'<p class="lede">What actually happened, set against what the map claims.</p>{bar}{legend}{stats}<div class="cols">{cols}</div></section>'
 
 
@@ -315,7 +317,7 @@ def _blind_section(blind: list[dict] | None) -> str:
 
 
 def _drift_table(rows: list[dict], filterable: bool) -> str:
-    body = "".join(f'<tr data-kind="{_e(d.get("kind", ""))}"><td class="code">{_e(d.get("kind", ""))}</td>'
+    body = "".join(f'<tr data-kind="{_e(d.get("kind", ""))}"><td class="code nowrap">{_e(d.get("kind", ""))}</td>'
                    f'<td class="code">{_e(d.get("item", ""))}</td><td>{_e(d.get("detail", ""))}</td></tr>'
                    for d in rows[:DRIFT_CAP])
     return ('<table class="stack"><thead><tr><th scope="col">Kind</th><th scope="col">Item</th><th scope="col">Detail</th></tr></thead>'

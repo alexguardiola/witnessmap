@@ -18,14 +18,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install .
-      - name: Build both example maps (Acorn Lab at the root, Example Co under /example-co/)
+      - name: Build the example maps (Acorn Lab at the root, the others under their own path)
         run: |
-          for example in acorn-lab example-co; do
+          for example in acorn-lab example-co orchard-cloud; do
             (cd examples/$example && witnessmap generate && witnessmap site)
           done
-          mkdir -p _site/example-co
+          mkdir -p _site/example-co _site/orchard-cloud
           cp -r examples/acorn-lab/out/site/. _site/
           cp -r examples/example-co/out/site/. _site/example-co/
+          cp -r examples/orchard-cloud/out/site/. _site/orchard-cloud/
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site

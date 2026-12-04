@@ -66,6 +66,8 @@ def test_without_runtime_the_model_says_it_is_not_measured(tmp_path, capsys):
     assert spots(model, "no_runtime_evidence") == ["acorn"]
     assert all(r["runtime"] is None for r in model["relations"])
     assert "runtime: not measured" in capsys.readouterr().out
+    assert main(["coverage", "-o", str(tmp_path / "out"), "--outputs"]) == EXIT_OK
+    assert "explained_pct=\n" in capsys.readouterr().out
 
 
 def test_runtime_confirms_claims_adds_unmodeled_traffic_and_reports_silence(tmp_path, capsys):
@@ -165,6 +167,8 @@ def test_coverage_command_prints_numbers_and_blind_spots(tmp_path, capsys):
     assert "facts: 3 of 4 relations (75%)" in out and "health: not measured" in out and "not_seen_at_runtime  lab.db" in out
     assert main(["coverage", "-o", str(tmp_path / "out"), "--json"]) == EXIT_OK
     assert set(json.loads(capsys.readouterr().out)) == {"coverage", "blind_spots"}
+    assert main(["coverage", "-o", str(tmp_path / "out"), "--outputs"]) == EXIT_OK
+    assert capsys.readouterr().out.splitlines()[:3] == ["drift=0", "fact_pct=75", "explained_pct=100"]
 
 
 def test_blind_spots_name_services_nobody_reports_on_and_unread_proxies(tmp_path):
