@@ -1,0 +1,165 @@
+[
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_office365",
+    "properties": {
+      "displayName": "Office 365 Outlook",
+      "connectorId": "shared_office365",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "OnNewEmailV3",
+          "method": "GET"
+        },
+        {
+          "operationId": "SendEmailV2",
+          "method": "POST"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_sharepointonline",
+    "properties": {
+      "displayName": "SharePoint",
+      "connectorId": "shared_sharepointonline",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "GetOnNewItems",
+          "method": "GET"
+        },
+        {
+          "operationId": "PostItem",
+          "method": "POST"
+        },
+        {
+          "operationId": "PatchItem",
+          "method": "PATCH"
+        },
+        {
+          "operationId": "CreateFile",
+          "method": "POST"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_approvals",
+    "properties": {
+      "displayName": "Approvals",
+      "connectorId": "shared_approvals",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "StartAndWaitForAnApproval",
+          "method": "POST"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_teams",
+    "properties": {
+      "displayName": "Microsoft Teams",
+      "connectorId": "shared_teams",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "PostMessageToConversation",
+          "method": "POST"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_sql",
+    "properties": {
+      "displayName": "SQL Server",
+      "connectorId": "shared_sql",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "GetItems_V2",
+          "method": "GET"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_commondataserviceforapps",
+    "properties": {
+      "displayName": "Microsoft Dataverse",
+      "connectorId": "shared_commondataserviceforapps",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "SubscribeWebhookTrigger",
+          "method": "POST"
+        },
+        {
+          "operationId": "ListRecords",
+          "method": "GET"
+        },
+        {
+          "operationId": "CreateRecord",
+          "method": "POST"
+        },
+        {
+          "operationId": "UpdateRecord",
+          "method": "PATCH"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_office365users",
+    "properties": {
+      "displayName": "Office 365 Users",
+      "connectorId": "shared_office365users",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "UserProfile_V2",
+          "method": "GET"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_planner",
+    "properties": {
+      "displayName": "Planner",
+      "connectorId": "shared_planner",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "CreateTask_V3",
+          "method": "POST"
+        }
+      ]
+    }
+  },
+  {
+    "type": "microsoft.powerplatformconnector/connectors",
+    "name": "shared_onedriveforbusiness",
+    "properties": {
+      "displayName": "OneDrive for Business",
+      "connectorId": "shared_onedriveforbusiness",
+      "tier": "Standard",
+      "operations": [
+        {
+          "operationId": "CreateFile",
+          "method": "POST"
+        }
+      ]
+    }
+  }
+]

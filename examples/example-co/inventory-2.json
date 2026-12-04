@@ -1,0 +1,165 @@
+{
+  "totalRecords": 11,
+  "count": 6,
+  "data": [
+    {
+      "type": "microsoft.powerautomate/cloudflows",
+      "name": "f066d363-d751-5c80-82f8-3bc333806fe0",
+      "properties": {
+        "displayName": "Supplier sync",
+        "environmentId": "8751657d-6f09-5aa9-9308-c8d5dcf225cc",
+        "state": "Started",
+        "trigger": null,
+        "triggerOperation": null,
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_sql",
+            "operations": [
+              {
+                "operationId": "GetItems_V2"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "operations": [
+              {
+                "operationId": "CreateRecord"
+              },
+              {
+                "operationId": "UpdateRecord"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "microsoft.powerautomate/cloudflows",
+      "name": "569a7f2c-6ece-5f1b-bf20-b5811785c7b7",
+      "properties": {
+        "displayName": "New starter onboarding",
+        "environmentId": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c",
+        "state": "Started",
+        "trigger": "shared_commondataserviceforapps",
+        "triggerOperation": "SubscribeWebhookTrigger",
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "operations": [
+              {
+                "operationId": "SubscribeWebhookTrigger"
+              },
+              {
+                "operationId": "ListRecords"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365users",
+            "operations": [
+              {
+                "operationId": "UserProfile_V2"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_teams",
+            "operations": [
+              {
+                "operationId": "PostMessageToConversation"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_planner",
+            "operations": [
+              {
+                "operationId": "CreateTask_V3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "microsoft.powerautomate/agentflows",
+      "name": "4ba1ce50-11ec-5fa2-b38b-81c8e499c4b5",
+      "properties": {
+        "displayName": "Leave balance answer",
+        "environmentId": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c",
+        "state": "Started",
+        "trigger": null,
+        "triggerOperation": null,
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "operations": [
+              {
+                "operationId": "ListRecords"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "microsoft.powerautomate/cloudflows",
+      "name": "9ce8d9c6-1fd8-5ba5-b7c6-c8a303049e7e",
+      "properties": {
+        "displayName": "Old invoice parser",
+        "environmentId": "0dcc71e3-a15b-59e5-8772-b8dcc6262cb9",
+        "state": "Started",
+        "trigger": "shared_office365",
+        "triggerOperation": "OnNewEmailV3",
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+            "operations": [
+              {
+                "operationId": "OnNewEmailV3"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_onedriveforbusiness",
+            "operations": [
+              {
+                "operationId": "CreateFile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "microsoft.powerapps/canvasapps",
+      "name": "40a7baae-85b8-5761-8ecc-745aab9589b5",
+      "properties": {
+        "displayName": "Asset check-out",
+        "environmentId": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c",
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+            "operations": [
+              {
+                "operationId": "ListRecords"
+              },
+              {
+                "operationId": "UpdateRecord"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "microsoft.copilotstudio/agents",
+      "name": "db40c6f8-d24e-5f21-956e-c67a0189420e",
+      "properties": {
+        "displayName": "HR helpdesk",
+        "environmentId": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c"
+      }
+    }
+  ]
+}

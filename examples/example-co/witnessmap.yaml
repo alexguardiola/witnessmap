@@ -1,0 +1,24 @@
+# Example Co: a fictional company that runs on Power Platform. Every name and id here is invented.
+# The inventory pages follow Power Platform's resource inventory format; export your own with
+# `pac resource-query query-resources` (see the README) and point `inventory` at them.
+project: example-co
+
+powerplatform:
+  inventory: inventory-*.json
+  connectors: connectors.json
+
+people:
+  finance_team:
+    title: Finance team
+    description: Sends invoices to the shared mailbox and approves expenses
+
+relations:
+  - from: finance_team
+    to: powerplatform.env_finance_prod.invoice_intake
+    kind: calls
+    title: emails an invoice
+    verified: attested
+    reason: the shared mailbox is how suppliers and staff send invoices
+
+invariants:
+  min_counts: {workflow: 5, elements: 10}

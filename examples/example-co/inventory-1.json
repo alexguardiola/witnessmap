@@ -1,0 +1,125 @@
+{
+  "totalRecords": 11,
+  "count": 5,
+  "skipToken": "page-2",
+  "data": [
+    {
+      "type": "microsoft.powerplatform/environments",
+      "name": "8751657d-6f09-5aa9-9308-c8d5dcf225cc",
+      "location": "europe",
+      "properties": {
+        "displayName": "Finance (Prod)",
+        "environmentType": "Production",
+        "isManaged": true
+      }
+    },
+    {
+      "type": "microsoft.powerplatform/environments",
+      "name": "b57495ed-1a3e-5a26-a5b7-b10a6cad0d3c",
+      "location": "europe",
+      "properties": {
+        "displayName": "People (Prod)",
+        "environmentType": "Production",
+        "isManaged": true
+      }
+    },
+    {
+      "type": "microsoft.powerplatform/environments",
+      "name": "0dcc71e3-a15b-59e5-8772-b8dcc6262cb9",
+      "location": "europe",
+      "properties": {
+        "displayName": "Sandbox",
+        "environmentType": "Sandbox",
+        "isManaged": true
+      }
+    },
+    {
+      "type": "microsoft.powerautomate/cloudflows",
+      "name": "e7a3e19a-6fc7-5c59-a8c4-2bd5ea7e6cc1",
+      "properties": {
+        "displayName": "Invoice intake",
+        "environmentId": "8751657d-6f09-5aa9-9308-c8d5dcf225cc",
+        "state": "Started",
+        "trigger": "shared_office365",
+        "triggerOperation": "OnNewEmailV3",
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+            "operations": [
+              {
+                "operationId": "OnNewEmailV3"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+            "operations": [
+              {
+                "operationId": "PostItem"
+              },
+              {
+                "operationId": "CreateFile"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_approvals",
+            "operations": [
+              {
+                "operationId": "StartAndWaitForAnApproval"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_teams",
+            "operations": [
+              {
+                "operationId": "PostMessageToConversation"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "microsoft.powerautomate/cloudflows",
+      "name": "9eaba3f8-2021-5dce-a57f-1f37436bdd62",
+      "properties": {
+        "displayName": "Expense approval",
+        "environmentId": "8751657d-6f09-5aa9-9308-c8d5dcf225cc",
+        "state": "Started",
+        "trigger": "shared_sharepointonline",
+        "triggerOperation": "GetOnNewItems",
+        "powerPlatformConnectors": [
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+            "operations": [
+              {
+                "operationId": "GetOnNewItems"
+              },
+              {
+                "operationId": "PatchItem"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_approvals",
+            "operations": [
+              {
+                "operationId": "StartAndWaitForAnApproval"
+              }
+            ]
+          },
+          {
+            "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+            "operations": [
+              {
+                "operationId": "SendEmailV2"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
