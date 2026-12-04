@@ -12,7 +12,7 @@ EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "acorn-lab"
 @pytest.fixture
 def lab(tmp_path):
     root = tmp_path / "acorn-lab"
-    shutil.copytree(EXAMPLE, root)
+    shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("out", ".env"))
     return root
 
 
