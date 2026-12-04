@@ -5,6 +5,9 @@
     must_have: [{from: lab.jobs.backup, to: lab.db}, {element: lab.api}]
     sources_nonempty: true                              # default: every source ran and found something
     max_drop_pct: 30                                    # default: elements or relations vs the previous model
+    min_fact_pct: 80                                    # share of relations that are facts (config, code, observed)
+    min_explained_pct: 70                               # share of observed runtime traffic the map explains
+    max_blind_spots: 5                                  # a map that sees too little should not be published
 """
 from __future__ import annotations
 
@@ -39,6 +42,20 @@ def check_invariants(model: dict, rules: dict | None, previous: dict | None) -> 
                 failures.append(f"source {name} failed")
             elif info.get("count") == 0:
                 failures.append(f"source {name} found nothing")
+
+    cover = model.get("coverage") or {}
+    for rule, value, label in (
+            ("min_fact_pct", (cover.get("relations") or {}).get("fact_pct"), "of the relations are facts"),
+            ("min_explained_pct", (cover.get("runtime") or {}).get("explained_pct"), "of the observed traffic is explained")):
+        if rules.get(rule) is None:
+            continue
+        if value is None:
+            failures.append(f"{rule}: not measurable in this run")
+        elif value < rules[rule]:
+            failures.append(f"{rule}: {value:g}% {label}, need at least {rules[rule]:g}%")
+    spots = len(model.get("blind_spots") or [])
+    if rules.get("max_blind_spots") is not None and spots > rules["max_blind_spots"]:
+        failures.append(f"max_blind_spots: {spots} blind spots, at most {rules['max_blind_spots']:g} allowed")
 
     if previous is not None:
         limit = rules.get("max_drop_pct", 30)
