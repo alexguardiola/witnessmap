@@ -186,7 +186,7 @@ Witnessmap reads the [Power Platform inventory](https://learn.microsoft.com/powe
 
 [`examples/example-co`](examples/example-co) is a fictional company in that format. To map yours, export the inventory pages with the [inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api) (`POST {PowerPlatformAPI}/resourcequery/resources/query?api-version=2024-10-01`, following `skipToken`) or the preview `pac resource-query query-resources` command, save each page as JSON, and point `powerplatform.inventory` at them. Export the `microsoft.powerplatformconnector/connectors` records to a file for `powerplatform.connectors`.
 
-Owner, creator and modifier fields are never read, so the map holds no personal data. Two limits come from the inventory itself: built-in actions (HTTP, control, data operations) are not listed, and tabular connectors bound as data sources report no operations. Environment groups and Power Pages sites are not mapped yet; they show up as `unknown_resource_type` drift.
+Owner, creator and modifier fields are never read. Environment, flow and app names are copied as written, so a resource named after a person puts that name in the map. Two limits come from the inventory itself: built-in actions (HTTP, control, data operations) are not listed, and tabular connectors bound as data sources report no operations. Environment groups and Power Pages sites are not mapped yet; they show up as `unknown_resource_type` drift.
 
 ## For agents (MCP)
 
