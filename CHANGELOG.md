@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- `witnessmap generate --confine DIR` reads no source outside `DIR`. A path, a glob or a symbolic link in the config that leads elsewhere fails that source with `PathOutsideRootError` and the model is rejected; a config file that is itself a link outside `DIR` is refused before it is read. The output is not written through a symbolic link placed inside `DIR` (`out/model.json` linked to a file elsewhere would have been overwritten). Meant for a config someone else can change, as in CI.
+- `witnessmap generate --confine DIR` reads no source outside `DIR`. A path, a glob or a symbolic link in the config that leads elsewhere fails that source with `PathOutsideRootError` and the model is rejected; a config file that is itself a link outside `DIR` is refused before it is read. The output is not written through a symbolic link placed inside `DIR` (`out/model.json` linked to a file elsewhere would have been overwritten); every link on the way to the output is checked as the system resolves it, and an output directory that cannot be listed is refused. Meant for a config someone else can change, as in CI.
 
 ### Changed
 
