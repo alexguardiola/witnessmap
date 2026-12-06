@@ -153,6 +153,59 @@ def test_a_confined_run_checks_the_output_path_it_writes_to(lab, capsys, monkeyp
     assert list(victim.iterdir()) == []
 
 
+def confined_to(lab, out):
+    return main(["generate", "-c", str(lab / "witnessmap.yaml"), "-o", str(out), "--confine", str(lab)])
+
+
+def victim_file(lab) -> Path:
+    victim = lab.parent.parent / "victim"
+    victim.mkdir()
+    (victim / "file").write_text("untouched")
+    return victim / "file"
+
+
+def test_a_confined_run_sees_a_link_after_a_missing_directory_and_dot_dot(lab, capsys):
+    victim = lab.parent.parent / "victim"
+    victim.mkdir()
+    (lab / "out").symlink_to(victim, target_is_directory=True)
+    assert confined_to(lab, f"{lab}/missing/../out") == EXIT_USAGE
+    assert "out" in capsys.readouterr().err
+    assert list(victim.iterdir()) == []
+
+
+def test_a_confined_run_checks_inside_an_outside_link_that_points_back_in(lab, capsys, tmp_path):
+    target = victim_file(lab)
+    (lab / "out").mkdir()
+    (lab / "out" / "model.json").symlink_to(target)
+    (tmp_path / "outlink").symlink_to(lab / "out", target_is_directory=True)
+    assert confined_to(lab, tmp_path / "outlink") == EXIT_USAGE
+    assert "out/model.json" in capsys.readouterr().err
+    assert target.read_text() == "untouched"
+
+
+def test_a_confined_run_follows_a_chain_of_links_one_hop_at_a_time(lab, capsys, tmp_path):
+    victim = lab.parent.parent / "victim"
+    victim.mkdir()
+    (lab / "hop").symlink_to(victim, target_is_directory=True)
+    (tmp_path / "outlink").symlink_to(lab / "hop", target_is_directory=True)
+    assert confined_to(lab, tmp_path / "outlink") == EXIT_USAGE
+    assert "hop" in capsys.readouterr().err
+    assert list(victim.iterdir()) == []
+
+
+def test_a_confined_run_fails_closed_on_an_output_directory_it_cannot_list(lab, capsys):
+    target = victim_file(lab)
+    (lab / "out").mkdir()
+    (lab / "out" / "model.json").symlink_to(target)
+    (lab / "out").chmod(0o300)
+    try:
+        assert run(lab, "--confine", str(lab)) == EXIT_USAGE
+    finally:
+        (lab / "out").chmod(0o700)
+    assert "out" in capsys.readouterr().err
+    assert target.read_text() == "untouched"
+
+
 def test_a_confined_run_refuses_a_config_that_is_a_link_outside(lab, capsys):
     outside = lab.parent.parent / "elsewhere"
     shutil.copytree(lab, outside)

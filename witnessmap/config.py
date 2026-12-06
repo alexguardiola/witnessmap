@@ -141,18 +141,42 @@ class Config:
         outside the directory was put there by whoever runs the command, as was `out` itself."""
         if self.confine is None:
             return
-        # The path generate writes to, made absolute but not normalized: in `link/../out` the link must still be seen.
-        given = Path(out).absolute()
-        steps = [given.parents[i] for i in range(len(given.parents) - 2, -1, -1)] + [given]
-        links = [p for p in steps if p.is_symlink()]
-        if given.is_dir() and not given.is_symlink():
-            for top, dirs, files in os.walk(given):
-                links += [Path(top) / n for n in dirs + files if (Path(top) / n).is_symlink()]
-        for link in links:
-            where = link.parent.resolve()
+
+        def refuse_link_in(where: Path, name: str) -> None:  # `where` is already a real path
             if where.is_relative_to(self.confine):
-                shown = (where / link.name).relative_to(self.confine).as_posix()
+                shown = (where / name).relative_to(self.confine).as_posix()
                 raise ConfigError(f"--confine: {shown} is a symbolic link; the output is never written through one")
+
+        # Resolve the path generate writes to the way the system does, one component and one link hop at a time,
+        # so every link met on the way is seen: after `..`, after a missing directory, inside a chain of links.
+        given = Path(out).absolute()
+        current, pending, hops = Path(given.anchor), list(given.parts[1:]), 0
+        while pending:
+            part = pending.pop(0)
+            if part == "..":
+                current = current.parent
+                continue
+            step = current / part
+            if not step.is_symlink():
+                current = step
+                continue
+            refuse_link_in(current, part)
+            hops += 1
+            if hops > 40:
+                raise ConfigError(f"--confine: too many symbolic links in {out}")
+            target = Path(os.readlink(step))
+            if target.is_absolute():
+                current = Path(target.anchor)
+            pending = list(target.parts[1:] if target.is_absolute() else target.parts) + pending
+
+        def unreadable(exc: OSError) -> None:
+            raise ConfigError(f"--confine: cannot list {exc.filename} to check it for symbolic links") from exc
+
+        if current.is_dir():
+            for top, dirs, files in os.walk(current, onerror=unreadable):
+                for name in dirs + files:
+                    if (Path(top) / name).is_symlink():
+                        refuse_link_in(Path(top), name)
 
     def glob(self, pattern: str) -> list[Path]:
         given = Path(pattern).expanduser()
