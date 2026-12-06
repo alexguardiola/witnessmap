@@ -155,16 +155,16 @@ class Config:
 
     def glob(self, pattern: str) -> list[Path]:
         given = Path(pattern).expanduser()
-        if not given.is_absolute():
-            given = self.root / given
-        fixed = Path(given.anchor)  # the part before the first wildcard: confined even when nothing matches
-        for part in given.parts[1:]:
-            if any(ch in part for ch in "*?["):
-                break
-            fixed /= part
-        self.inside(fixed)
-        # pathlib globs only relative patterns: glob from the anchor
-        return sorted(self.inside(p) for p in Path(given.anchor).glob(str(given.relative_to(given.anchor))))
+        # Glob from the literal part before the first wildcard. The config directory is always literal, so a
+        # checkout named `lab[1]` is not read as a character class; an absolute pattern starts at its anchor.
+        fixed, parts = (Path(given.anchor), given.parts[1:]) if given.is_absolute() else (self.root, given.parts)
+        rest = list(parts)
+        while rest and not any(ch in rest[0] for ch in "*?["):
+            fixed /= rest.pop(0)
+        self.inside(fixed)  # confined even when nothing matches
+        if not rest:
+            return [fixed] if fixed.exists() else []
+        return sorted(self.inside(p) for p in fixed.glob(str(Path(*rest))))
 
 
 def _id_ok(value: str) -> bool:

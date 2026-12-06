@@ -151,6 +151,16 @@ def test_one_outside_path_fails_only_its_own_source(lab):
     assert [p for p in sources if "failed" in p] == ["source caddy:lab failed (PathOutsideRootError)"]
 
 
+@pytest.mark.parametrize("name", ["lab[1]", "lab*", "lab?"])
+def test_a_config_directory_with_glob_characters_in_its_name_still_globs(tmp_path, name):
+    root = tmp_path / name
+    shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("out", ".env"))
+    expected = sorted((root / "n8n").glob("*.json"))
+    assert expected and load(root / "witnessmap.yaml").glob("n8n/*.json") == expected
+    assert load(root / "witnessmap.yaml", root).glob("n8n/*.json") == expected
+    assert run(root, "--confine", str(root)) == EXIT_OK
+
+
 def test_the_confine_directory_can_be_above_the_config(lab):
     outside = outside_exports(lab)
     edit(lab, "exports: n8n/*.json", f"exports: {outside}/*.json")
