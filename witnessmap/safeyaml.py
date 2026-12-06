@@ -34,4 +34,5 @@ def load(text: str):
 
 
 def load_all(text: str) -> list:
-    return _bounded(list(yaml.safe_load_all(text)))
+    """Each document of the stream gets its own limit: a rendered bundle of many manifests is not one large file."""
+    return [_bounded(doc) for doc in yaml.safe_load_all(text)]

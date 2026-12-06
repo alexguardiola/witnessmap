@@ -243,3 +243,34 @@ def test_a_kubernetes_manifest_with_nested_aliases_fails_that_source_only(lab, c
     (lab / "witnessmap.yaml").write_text((lab / "witnessmap.yaml").read_text() + "\nkubernetes:\n  manifests: k8s/*.yaml\n")
     quick(lambda: run(lab))
     assert "source kubernetes failed (YamlTooLargeError)" in capsys.readouterr().err
+
+
+def test_the_value_limit_applies_to_each_document_of_a_stream(monkeypatch):
+    from witnessmap import safeyaml
+
+    monkeypatch.setattr(safeyaml, "MAX_VALUES", 10)
+    assert len(load_all_yaml("a: [1, 2, 3]\n---\nb: [1, 2, 3]\n---\nc: [1, 2, 3]\n")) == 3
+    with pytest.raises(YamlTooLargeError):
+        load_all_yaml("a: [1, 2, 3]\n---\nb: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]\n")
+
+
+def test_the_graph_index_keeps_the_old_semantics():
+    from witnessmap.model import Graph
+
+    g = Graph()
+    first = g.rel("a", "b", "calls", "t", "s", verified="declared")
+    again = g.rel("a", "b", "calls", "t", "s2", verified="config", evidence="e")
+    assert again is first and first["verified"] == "config" and len(g.relations) == 1
+    g.relations = []  # finalize replaces the list with the relations it keeps
+    assert g.rel("a", "b", "calls", "t", "s") is not first and len(g.relations) == 1
+    g.relations.append({"from": "x", "to": "y", "kind": "calls", "title": "t", "verified": "config"})
+    assert g.rel("x", "y", "calls", "t", "s") is g.relations[-1] and len(g.relations) == 2
+    g.note("k", "i", "d")
+    g.note("k", "i", "d")
+    assert len(g.drift) == 1
+    g.drift[0]["accepted"] = "known"  # an accepted entry no longer equals a fresh one
+    g.note("k", "i", "d")
+    assert [d["accepted"] for d in g.drift] == ["known", None]
+    g.blind("k", "i")
+    g.blind("k", "i")
+    assert len(g.blind_spots) == 1
