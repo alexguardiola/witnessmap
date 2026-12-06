@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-06
+
 ### Added
 
 - `witnessmap generate --confine DIR` reads no source outside `DIR`. A path, a glob or a symbolic link in the config that leads elsewhere fails that source with `PathOutsideRootError` and the model is rejected. The output is not written through a symbolic link placed inside `DIR` (`out/model.json` linked to a file elsewhere would have been overwritten). Meant for a config someone else can change, as in CI.
