@@ -54,10 +54,10 @@ def generate(args) -> int:
     from .invariants import check_invariants
     from .verify import verify_jobs
 
-    cfg = load(args.config)
+    cfg = load(args.config, args.confine)
     out = Path(args.out).resolve()
     spec_path = cfg.root / "spec.c4"
-    spec = spec_path.read_text(encoding="utf-8") if spec_path.exists() else default_spec()
+    spec = cfg.inside(spec_path).read_text(encoding="utf-8") if spec_path.exists() else default_spec()
 
     collected = collect_all(cfg)
     g = collected.graph
@@ -334,6 +334,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--out", default="out")
     p.add_argument("--secrets-file", help="KEY=value file; publishing fails if any value appears in the model")
     p.add_argument("--strict", action="store_true", help="exit 1 when there is open drift")
+    p.add_argument("--confine", metavar="DIR",
+                   help="read no source outside DIR, links followed (for a config you did not write, as in CI)")
     p.set_defaults(func=generate)
 
     for name, func, text in (("drift", drift, "list what the map could not prove or place"),

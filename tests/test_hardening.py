@@ -1,0 +1,194 @@
+"""A config you did not write: it must not read outside the directory you allow, nor stall the run with nested aliases."""
+import json
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+from witnessmap.cli import EXIT_OK, EXIT_REJECTED, EXIT_USAGE, main
+from witnessmap.config import ConfigError, load
+from witnessmap.safeyaml import MAX_VALUES, YamlTooLargeError, load as load_yaml, load_all as load_all_yaml
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "acorn-lab"
+WORKFLOW = EXAMPLE / "n8n"
+
+
+@pytest.fixture
+def lab(tmp_path):
+    root = tmp_path / "ws" / "acorn-lab"
+    shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("out", ".env"))
+    return root
+
+
+def run(lab, *extra):
+    return main(["generate", "-c", str(lab / "witnessmap.yaml"), "-o", str(lab / "out"), *extra])
+
+
+def edit(lab, old, new):
+    cfg = lab / "witnessmap.yaml"
+    text = cfg.read_text()
+    assert old in text
+    cfg.write_text(text.replace(old, new))
+
+
+def outside_exports(lab) -> Path:
+    """Copies of the workflow exports in a directory next to the workspace, where a confined run must not look."""
+    outside = lab.parent.parent / "elsewhere"
+    shutil.copytree(WORKFLOW, outside)
+    shutil.rmtree(lab / "n8n")
+    return outside
+
+
+def refused(lab, capsys, source):
+    assert run(lab, "--confine", str(lab)) == EXIT_REJECTED
+    assert f"source {source} failed (PathOutsideRootError)" in capsys.readouterr().err
+    assert not (lab / "out" / "model.json").exists()
+
+
+def test_a_confined_run_reads_what_is_inside(lab):
+    assert run(lab, "--confine", str(lab)) == EXIT_OK
+    assert json.loads((lab / "out" / "model.json").read_text())["sources"]["n8n"]["ok"]
+
+
+def test_a_confined_run_refuses_a_relative_glob_that_climbs_out(lab, capsys):
+    outside_exports(lab)
+    edit(lab, "exports: n8n/*.json", "exports: ../../elsewhere/*.json")
+    refused(lab, capsys, "n8n")
+
+
+def test_a_confined_run_refuses_an_absolute_glob_outside(lab, capsys):
+    outside = outside_exports(lab)
+    edit(lab, "exports: n8n/*.json", f"exports: {outside}/*.json")
+    refused(lab, capsys, "n8n")
+
+
+def test_a_confined_run_refuses_a_glob_outside_even_when_nothing_matches(lab, capsys):
+    shutil.rmtree(lab / "n8n")
+    edit(lab, "exports: n8n/*.json", "exports: ../../nowhere/*.json")
+    refused(lab, capsys, "n8n")
+
+
+def test_a_confined_run_refuses_a_single_file_outside(lab, capsys):
+    moved = lab.parent.parent / "docker-compose.yml"
+    shutil.move(lab / "docker-compose.yml", moved)
+    edit(lab, "compose: docker-compose.yml", f"compose: {moved}")
+    refused(lab, capsys, "compose:lab")
+
+
+def test_a_confined_run_refuses_a_link_that_leads_outside(lab, capsys):
+    outside = outside_exports(lab)
+    (lab / "n8n").symlink_to(outside, target_is_directory=True)
+    refused(lab, capsys, "n8n")
+
+
+def test_a_confined_run_refuses_a_unit_file_that_is_a_link_outside(lab, capsys):
+    timer = sorted((lab / "systemd").glob("*.timer"))[0]
+    moved = lab.parent.parent / timer.name
+    shutil.move(timer, moved)
+    timer.symlink_to(moved)
+    refused(lab, capsys, "systemd:lab")
+
+
+def test_the_refusal_does_not_say_what_the_outside_file_holds(lab, capsys):
+    secret = lab.parent.parent / "private.yml"
+    secret.write_text("services:\n  hidden-service-name:\n    image: example/hidden:1\n")
+    edit(lab, "compose: docker-compose.yml", "compose: ../../private.yml")
+    assert run(lab, "--confine", str(lab)) == EXIT_REJECTED
+    assert "hidden" not in capsys.readouterr().err
+    assert "hidden" not in (lab / "out" / "rejected.json").read_text()
+
+
+def test_a_confined_run_does_not_copy_a_spec_that_is_a_link_outside(lab, capsys):
+    private = lab.parent.parent / "private.txt"
+    private.write_text("specification {\n  element hiddenkind\n}\n")
+    (lab / "spec.c4").unlink(missing_ok=True)
+    (lab / "spec.c4").symlink_to(private)
+    assert run(lab, "--confine", str(lab)) == EXIT_USAGE
+    assert "outside the --confine directory" in capsys.readouterr().err
+    assert not (lab / "out").exists()
+
+
+def test_the_confine_directory_can_be_above_the_config(lab):
+    outside = outside_exports(lab)
+    edit(lab, "exports: n8n/*.json", f"exports: {outside}/*.json")
+    assert run(lab, "--confine", str(lab.parent.parent)) == EXIT_OK
+
+
+def test_confine_needs_a_directory_that_exists(lab, capsys):
+    assert run(lab, "--confine", str(lab / "missing")) == EXIT_USAGE
+    assert "--confine" in capsys.readouterr().err
+
+
+def test_without_confine_a_glob_outside_is_still_read(lab):
+    outside_exports(lab)
+    edit(lab, "exports: n8n/*.json", "exports: ../../elsewhere/*.json")
+    assert run(lab) == EXIT_OK
+
+
+def bomb(levels: int = 12, width: int = 9) -> str:
+    lines = ['a0: &a0 ["x", "x", "x", "x", "x", "x", "x", "x", "x"]']
+    for i in range(1, levels):
+        lines.append(f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * width)}]")
+    return "\n".join(lines) + "\n"
+
+
+def quick(fn):
+    started = time.monotonic()
+    fn()
+    assert time.monotonic() - started < 20
+
+
+def test_nested_aliases_are_refused_before_anything_walks_them():
+    def attempt():
+        with pytest.raises(YamlTooLargeError):
+            load_yaml(bomb())
+    quick(attempt)
+    assert issubclass(YamlTooLargeError, yaml.YAMLError)
+
+
+def test_a_structure_that_contains_itself_is_refused():
+    with pytest.raises(YamlTooLargeError):
+        load_yaml("a: &a [1, *a]\n")
+
+
+def test_one_document_of_a_stream_can_be_the_large_one():
+    with pytest.raises(YamlTooLargeError):
+        load_all_yaml("kind: ConfigMap\n---\n" + bomb())
+
+
+def test_anchors_and_merge_keys_still_load():
+    doc = load_yaml("x-common: &common\n  restart: always\n  environment: {A: '1'}\n"
+                    "services:\n  api:\n    <<: *common\n    image: example/api:1\n  web:\n    <<: *common\n    image: example/web:1\n")
+    assert doc["services"]["web"]["restart"] == "always"
+    assert load_all_yaml("a: 1\n---\nb: 2\n") == [{"a": 1}, {"b": 2}]
+    assert load_yaml("") is None
+
+
+def test_a_large_honest_file_loads():
+    text = "items:\n" + "".join(f"  - {{name: item{i}, value: {i}}}\n" for i in range(20000))
+    assert len(load_yaml(text)["items"]) == 20000
+    assert MAX_VALUES >= 1_000_000
+
+
+def test_a_config_with_nested_aliases_is_a_config_error(tmp_path):
+    path = tmp_path / "witnessmap.yaml"
+    path.write_text("project: p\n" + bomb())
+    with pytest.raises(ConfigError, match="invalid YAML"):
+        load(path)
+
+
+def test_a_compose_file_with_nested_aliases_fails_that_source_only(lab, capsys):
+    (lab / "docker-compose.yml").write_text(bomb() + "services:\n  api:\n    image: example/api:1\n    environment: *a11\n")
+    quick(lambda: run(lab))
+    assert "source compose:lab failed (YamlTooLargeError)" in capsys.readouterr().err
+
+
+def test_a_kubernetes_manifest_with_nested_aliases_fails_that_source_only(lab, capsys):
+    (lab / "k8s").mkdir()
+    (lab / "k8s" / "all.yaml").write_text("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: big}\ndata:\n"
+                                         + "".join(f"  {line}\n" for line in bomb().splitlines()))
+    (lab / "witnessmap.yaml").write_text((lab / "witnessmap.yaml").read_text() + "\nkubernetes:\n  manifests: k8s/*.yaml\n")
+    quick(lambda: run(lab))
+    assert "source kubernetes failed (YamlTooLargeError)" in capsys.readouterr().err

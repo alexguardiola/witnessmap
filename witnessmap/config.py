@@ -64,6 +64,7 @@ from pathlib import Path
 
 import yaml
 
+from . import safeyaml
 from .model import CLAIMS, NAME_RE
 
 TOP_KEYS = {"project", "hosts", "n8n", "powerplatform", "kubernetes", "terraform", "runtime", "health", "endpoints",
@@ -78,10 +79,15 @@ class ConfigError(ValueError):
     pass
 
 
+class PathOutsideRootError(ConfigError):
+    """The config names a file outside the directory the run is confined to."""
+
+
 @dataclass
 class Config:
     path: Path
     data: dict = field(default_factory=dict)
+    confine: Path | None = None  # with it, no source outside this directory is read (links are followed first)
 
     @property
     def root(self) -> Path:
@@ -96,7 +102,14 @@ class Config:
         return default if value is None else value
 
     def resolve_path(self, value: str) -> Path:
-        return (self.root / value).resolve()
+        return self.inside((self.root / value).resolve())
+
+    def inside(self, path: Path) -> Path:
+        """`path` itself, or PathOutsideRootError when the run is confined and it resolves outside the directory.
+        The message names what the config wrote, never the resolved target."""
+        if self.confine is not None and not path.resolve().is_relative_to(self.confine):
+            raise PathOutsideRootError("a path in the config leads outside the --confine directory")
+        return path
 
     @cached_property
     def source_files(self) -> frozenset[str]:
@@ -114,33 +127,44 @@ class Config:
                 for pattern in [value] if isinstance(value, str) else (value if isinstance(value, list) else []):
                     try:
                         out.update(p.resolve() for p in self.glob(str(pattern)))
-                    except (OSError, ValueError, NotImplementedError):
+                    except (OSError, ValueError, NotImplementedError):  # the collector reports it as a failed source
                         continue
         return frozenset(str(p) for p in out)
 
     def glob(self, pattern: str) -> list[Path]:
         given = Path(pattern).expanduser()
-        if given.is_absolute():  # pathlib globs only relative patterns: glob from the anchor instead
-            return sorted(Path(given.anchor).glob(str(given.relative_to(given.anchor))))
-        return sorted(self.root.glob(pattern))
+        if not given.is_absolute():
+            given = self.root / given
+        fixed = Path(given.anchor)  # the part before the first wildcard: confined even when nothing matches
+        for part in given.parts[1:]:
+            if any(ch in part for ch in "*?["):
+                break
+            fixed /= part
+        self.inside(fixed)
+        # pathlib globs only relative patterns: glob from the anchor
+        return sorted(self.inside(p) for p in Path(given.anchor).glob(str(given.relative_to(given.anchor))))
 
 
 def _id_ok(value: str) -> bool:
     return bool(value) and all(NAME_RE.match(part) for part in str(value).split("."))
 
 
-def load(path: str | Path) -> Config:
+def load(path: str | Path, confine: str | Path | None = None) -> Config:
     path = Path(path).resolve()
+    if confine is not None:
+        confine = Path(confine).expanduser().resolve()
+        if not confine.is_dir():
+            raise ConfigError(f"--confine: {confine} is not a directory")
     if not path.is_file():
         raise ConfigError(f"no config at {path} (create one with `witnessmap init`)")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = safeyaml.load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path.name}: invalid YAML: {exc}") from exc
     errors = check(data)
     if errors:
         raise ConfigError(f"{path.name}:\n  " + "\n  ".join(errors))
-    return Config(path, data)
+    return Config(path, data, confine)
 
 
 MAPPINGS = ("hosts", "n8n", "powerplatform", "kubernetes", "terraform", "runtime", "health", "endpoints", "externals",

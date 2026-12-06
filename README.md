@@ -372,6 +372,8 @@ On a desktop (Ryzen 7 7800X3D, Python 3.12): `witnessmap generate` takes about 0
 - `--secrets-file .env` blocks publishing if any value of 12+ characters from that file appears anywhere in the model. The report names the value by its position, never its content, and `rejected.json` holds only the reasons, not the model.
 - n8n `credentials` blocks are skipped; Power Platform person fields are never read; Kubernetes Secrets and `secretKeyRef` values are never read; from a Terraform state only resource addresses, types and the hostnames resources expose are used, and keys marked sensitive are skipped; Healthchecks ping URLs are never read.
 - From a runtime export only two names, a count and a date are kept. Names that are not plain host-like tokens are not printed.
+- `generate --confine DIR` reads no source outside `DIR`: a path, a glob or a symbolic link in the config that leads elsewhere fails that source (`PathOutsideRootError`) and the model is rejected. Use it when someone else can change the config, as in CI; the GitHub Action confines to the checkout by default. Without the option the config may name any file you can read.
+- A YAML file (the config, a Compose file, a Kubernetes manifest) that expands to more than a million values through nested aliases is refused instead of read.
 - `report.html` makes no network request and escapes everything it takes from the model.
 - LikeC4 runs from an image pinned by digest, with `--network none` for builds and the MCP server, and the workspace mounted read-only.
 

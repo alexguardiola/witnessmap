@@ -40,9 +40,12 @@ a source failed (exit 2) and, with `strict`, when there is open drift (exit 1).
 
 ## Before you run it on pull requests
 
-The action reads whatever `witnessmap.yaml` points at, with the permissions of the job. Run it on `pull_request`,
-not `pull_request_target`, for changes from forks, give that job no secrets and no write permissions, and do not
-run it for untrusted pull requests on self-hosted runners. The drift issue is for the scheduled run on your default
+The action reads what `witnessmap.yaml` points at, with the permissions of the job, and a pull request can change
+that file. By default it runs `generate --confine "$GITHUB_WORKSPACE"`: a path, a glob or a link that leads outside
+the checkout fails its source and nothing is published. Set `confine: "false"` only when the config has to read
+files elsewhere on the runner. Confinement limits which files are read; it is not a sandbox. Run the action on
+`pull_request`, not `pull_request_target`, for changes from forks, give that job no secrets and no write
+permissions, and do not run it for untrusted pull requests on self-hosted runners. The drift issue is for the scheduled run on your default
 branch.
 
 ## Where the inputs come from

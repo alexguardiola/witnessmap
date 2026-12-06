@@ -10,11 +10,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 from ..config import Config
 from ..model import Graph, ident, is_within
 from ..resolve import Resolver, is_model_call, urls_in
+from .. import safeyaml
 from . import unique_id
 from .compose import image_name
 
@@ -54,7 +53,7 @@ def _l(value) -> list:
 
 
 def _documents(path: Path) -> list:
-    return list(yaml.safe_load_all(path.read_text(encoding="utf-8")))  # YAMLError is the caller's "failed source"
+    return safeyaml.load_all(path.read_text(encoding="utf-8"))  # YAMLError is the caller's "failed source"
 
 
 def _flatten(doc, out: list) -> None:

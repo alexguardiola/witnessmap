@@ -4,11 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 from ..config import Config
 from ..model import Graph, ident, is_within
 from ..resolve import Resolver, is_model_call, urls_in
+from .. import safeyaml
 from . import unique_id
 from .n8n import webhook_target
 
@@ -42,7 +41,7 @@ def image_name(image: str) -> str:
 
 def read(cfg: Config, host: str, spec: dict) -> ComposeHost:
     path = cfg.resolve_path(spec["compose"])
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    doc = safeyaml.load(path.read_text(encoding="utf-8")) or {}
     services = doc.get("services") if isinstance(doc, dict) else None
     if not isinstance(services, dict):
         raise ValueError(f"{Path(spec['compose']).name}: no `services` mapping")

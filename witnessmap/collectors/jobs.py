@@ -166,12 +166,12 @@ def read_systemd(cfg: Config, g: Graph, host: str, spec: dict, seen: set[str]) -
         raise FileNotFoundError(f"systemd directory not found: {spec['systemd']}")
     found = []
     for timer_path in sorted(directory.glob("*.timer")):
-        timer = parse_unit(timer_path.read_text(encoding="utf-8"))
+        timer = parse_unit(cfg.inside(timer_path).read_text(encoding="utf-8"))
         service_name = (_values(timer, "Timer", "Unit") or [f"{timer_path.stem}.service"])[0]
         service_path = directory / service_name
         commands: list[str] = []
         if service_path.is_file():
-            commands = _exec_start(parse_unit(service_path.read_text(encoding="utf-8")))
+            commands = _exec_start(parse_unit(cfg.inside(service_path).read_text(encoding="utf-8")))
         job = _add_job(cfg, g, host, spec, seen, timer_path.stem, "timer", _timer_schedule(timer), commands,
                        f"systemd:{host}")
         if not service_path.is_file():

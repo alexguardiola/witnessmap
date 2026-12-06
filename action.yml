@@ -18,6 +18,9 @@ inputs:
   site:
     description: Build the browsable LikeC4 site (needs Docker, present on GitHub-hosted Linux runners)
     default: "true"
+  confine:
+    description: Read no source outside the workspace, links followed. Set to "false" only if the config must read files elsewhere on the runner
+    default: "true"
   secrets-file:
     description: KEY=value file; publishing fails if any of its values appears in the model
     default: ""
@@ -65,8 +68,10 @@ runs:
         WM_OUT: ${{ inputs.out }}
         WM_SECRETS: ${{ inputs.secrets-file }}
         WM_STRICT: ${{ inputs.strict }}
+        WM_CONFINE: ${{ inputs.confine }}
       run: |
         args=(generate -c "$WM_CONFIG" -o "$WM_OUT")
+        [ "$WM_CONFINE" != "false" ] && args+=(--confine "$GITHUB_WORKSPACE")
         [ -n "$WM_SECRETS" ] && args+=(--secrets-file "$WM_SECRETS")
         [ "$WM_STRICT" = "true" ] && args+=(--strict)
         set +e

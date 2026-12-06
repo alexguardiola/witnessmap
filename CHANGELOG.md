@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `witnessmap generate --confine DIR` reads no source outside `DIR`. A path, a glob or a symbolic link in the config that leads elsewhere fails that source with `PathOutsideRootError` and the model is rejected. Meant for a config someone else can change, as in CI.
+
+### Changed
+
+- The GitHub Action confines the run to the checkout by default. A config that reads files elsewhere on the runner now fails that source; set `confine: "false"` to get the old behaviour.
+
+### Fixed
+
+- A YAML file with nested aliases (the config, a Compose file, a Kubernetes manifest) no longer stalls the run: a document that expands to more than a million values is refused (`YamlTooLargeError`). Nine levels of nine aliases in a Compose `environment` took about 20 seconds before, and each further level nine times longer.
+
 ## [0.2.1] - 2026-12-06
 
 ### Changed
