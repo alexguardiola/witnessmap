@@ -193,6 +193,15 @@ def test_a_confined_run_follows_a_chain_of_links_one_hop_at_a_time(lab, capsys, 
     assert list(victim.iterdir()) == []
 
 
+def test_a_confined_run_sees_a_link_in_an_output_path_spelled_with_a_double_slash(lab, capsys):
+    target = victim_file(lab)
+    (lab / "out").mkdir()
+    (lab / "out" / "model.json").symlink_to(target)
+    assert confined_to(lab, f"/{lab}/out") == EXIT_USAGE
+    assert "out/model.json" in capsys.readouterr().err
+    assert target.read_text() == "untouched"
+
+
 def test_a_confined_run_fails_closed_on_an_output_directory_it_cannot_list(lab, capsys):
     target = victim_file(lab)
     (lab / "out").mkdir()

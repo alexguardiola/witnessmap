@@ -142,7 +142,8 @@ class Config:
         if self.confine is None:
             return
 
-        def refuse_link_in(where: Path, name: str) -> None:  # `where` is already a real path
+        def refuse_link_in(where: Path, name: str) -> None:
+            where = where.resolve()  # it holds no links by now; this only canonicalizes a spelling such as `//dir`
             if where.is_relative_to(self.confine):
                 shown = (where / name).relative_to(self.confine).as_posix()
                 raise ConfigError(f"--confine: {shown} is a symbolic link; the output is never written through one")
