@@ -22,10 +22,16 @@ def _bounded(doc):
         if seen > MAX_VALUES:
             raise YamlTooLargeError()
         if isinstance(value, dict):
-            stack.extend(value.keys())
-            stack.extend(value.values())
+            children = [*value.keys(), *value.values()]
         elif isinstance(value, (list, tuple, set, frozenset)):
-            stack.extend(value)
+            children = value
+        else:
+            continue
+        # Every queued value is counted when it is popped, so a queue past the limit is refused now: a list of
+        # thousands of aliases to itself would otherwise fill memory long before the count gets there.
+        if seen + len(stack) + len(children) > MAX_VALUES:
+            raise YamlTooLargeError()
+        stack.extend(children)
     return doc
 
 

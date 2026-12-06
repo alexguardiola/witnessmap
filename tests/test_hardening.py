@@ -133,6 +133,27 @@ def test_a_confined_run_does_not_write_into_an_output_directory_that_is_a_link(l
     assert list(victim.iterdir()) == []
 
 
+def test_a_confined_run_checks_the_output_path_before_dot_dot_is_collapsed(lab, capsys):
+    victim = lab.parent.parent / "victim"
+    (victim / "nested").mkdir(parents=True)
+    (lab / "link").symlink_to(victim / "nested", target_is_directory=True)
+    out = f"{lab}/link/../out"
+    assert main(["generate", "-c", str(lab / "witnessmap.yaml"), "-o", out, "--confine", str(lab)]) == EXIT_USAGE
+    assert "link" in capsys.readouterr().err
+    assert list(victim.iterdir()) == [victim / "nested"]
+
+
+def test_a_confined_run_refuses_a_config_that_is_a_link_outside(lab, capsys):
+    outside = lab.parent.parent / "elsewhere"
+    shutil.copytree(lab, outside)
+    (lab / "witnessmap.yaml").unlink()
+    (lab / "witnessmap.yaml").symlink_to(outside / "witnessmap.yaml")
+    assert run(lab, "--confine", str(lab)) == EXIT_USAGE
+    assert "--confine" in capsys.readouterr().err
+    assert not (lab / "out").exists()
+    assert run(lab) == EXIT_OK
+
+
 def test_a_confined_run_may_write_outside_when_the_command_line_says_so(lab, tmp_path):
     out = tmp_path / "elsewhere-out"
     assert main(["generate", "-c", str(lab / "witnessmap.yaml"), "-o", str(out), "--confine", str(lab)]) == EXIT_OK
@@ -202,6 +223,22 @@ def test_nested_aliases_are_refused_before_anything_walks_them():
 def test_a_structure_that_contains_itself_is_refused():
     with pytest.raises(YamlTooLargeError):
         load_yaml("a: &a [1, *a]\n")
+
+
+def test_a_list_of_many_aliases_to_itself_is_refused_without_queueing_them_all(monkeypatch):
+    import tracemalloc
+
+    from witnessmap import safeyaml
+    monkeypatch.setattr(safeyaml, "MAX_VALUES", 2000)
+    text = f"x: &x [{', '.join(['*x'] * 2000)}]\n"
+    tracemalloc.start()
+    try:
+        with pytest.raises(YamlTooLargeError):
+            load_yaml(text)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 4_000_000
 
 
 def test_one_document_of_a_stream_can_be_the_large_one():

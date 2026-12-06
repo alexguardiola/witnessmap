@@ -141,7 +141,7 @@ class Config:
         outside the directory was put there by whoever runs the command, as was `out` itself."""
         if self.confine is None:
             return
-        given = Path(os.path.abspath(out))
+        given = Path(out).expanduser().absolute()  # not normalized: in `link/../out` the link must still be seen
         steps = [given.parents[i] for i in range(len(given.parents) - 2, -1, -1)] + [given]
         links = [p for p in steps if p.is_symlink()]
         if given.is_dir() and not given.is_symlink():
@@ -179,6 +179,8 @@ def load(path: str | Path, confine: str | Path | None = None) -> Config:
             raise ConfigError(f"--confine: {confine} is not a directory")
     if not path.is_file():
         raise ConfigError(f"no config at {path} (create one with `witnessmap init`)")
+    if confine is not None and not path.is_relative_to(confine):
+        raise ConfigError(f"--confine: the config {path.name} is outside {confine} (links followed)")
     try:
         data = safeyaml.load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
