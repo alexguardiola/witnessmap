@@ -17,11 +17,23 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*=")
 LEADING_CD = re.compile(r"^\s*(?:cd\s+\S+\s*&&\s*)+")
 SCRIPT = re.compile(r"\.(?:sh|py)$")
 EXEC_PREFIX = "-@+!:"
+# Commands that only run another command. `flock` and `sudo` take arguments of their own and are left alone.
+RUNNERS = {"bash", "sh", "zsh", "dash", "env", "nice", "ionice", "timeout", "nohup", "time", "exec", "command", "chronic"}
+RUNNER_ARG = re.compile(r"^(?:-.*|\d+(?:\.\d+)?[smhd]?)$")
+PROGRAM_DIRS = {"bin", "sbin", "scripts"}
+REDIRECT = re.compile(r"^\d*[<>]")
 
 
 def job_name(command: str) -> str:
-    """First .sh/.py script stem, else the last part of a `-m module`, else the first word."""
+    """First .sh/.py script stem, else the last part of a `-m module`, else the first word that is a command.
+
+    `wrapper label -- command` is named after the command: the wrapper is how it runs, not what runs.
+    """
     tokens = [t.strip("'\"") for t in LEADING_CD.sub("", command).split()]
+    if "--" in tokens and Path(tokens[0]).name not in RUNNERS:
+        wrapped = tokens[tokens.index("--") + 1:]
+        if wrapped and "/" in tokens[0] and not REDIRECT.match(wrapped[0]) and _is_command(wrapped):
+            tokens = wrapped
     for token in tokens:
         if SCRIPT.search(token):
             return Path(token).stem
@@ -29,9 +41,20 @@ def job_name(command: str) -> str:
         if flag == "-m":
             return module.rsplit(".", 1)[-1]
     for token in tokens:
-        if not ASSIGNMENT.match(token):
-            return Path(token).name
+        if ASSIGNMENT.match(token) or Path(token).name in RUNNERS or RUNNER_ARG.match(token):
+            continue
+        return Path(token).name
     return "job"
+
+
+def _is_command(tokens: list[str]) -> bool:
+    """What follows `--` is a command when it starts with a program, not with the operands of the first one
+    (`rsync -a -- /data /backup`). Only a guess from the shape: a path under a bin or scripts directory, a script,
+    a relative path, a runner, or a single word."""
+    first = tokens[0]
+    if Path(first).name in RUNNERS or first.startswith(("./", "~/", "$")) or SCRIPT.search(first) or "-m" in tokens:
+        return True
+    return len(tokens) == 1 or bool(set(Path(first).parts[:-1]) & PROGRAM_DIRS)
 
 
 def _add_job(cfg: Config, g: Graph, host: str, spec: dict, seen: set[str], name: str, trigger: str,
@@ -46,7 +69,7 @@ def _add_job(cfg: Config, g: Graph, host: str, spec: dict, seen: set[str], name:
         g.note("job_without_touches", eid, "no `touches` declared; write `touches: []` for a job that touches nothing")
     path_map = {str(k): str(cfg.resolve_path(str(v))) for k, v in (spec.get("path_map") or {}).items()}
     return Job(eid, host, name, trigger, schedule, commands, True,
-               str(cfg.resolve_path(spec.get("code_root") or ".")), path_map)
+               str(cfg.resolve_path(spec.get("code_root") or ".")), path_map, cfg.source_files())
 
 
 def read_crontab(cfg: Config, g: Graph, host: str, spec: dict, seen: set[str]) -> list[Job]:

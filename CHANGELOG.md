@@ -4,8 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Job ids change for cron jobs run through a wrapper: `lab.jobs.run_checked_2` becomes `lab.jobs.dump_db`. A `jobs:` entry keyed by the old id shows up as `job_config_unmatched` drift until it is renamed.
+
 ### Fixed
 
+- A cron job run through a wrapper (`wrapper label -- command`, `nice`, `timeout`, `bash`) is named after the command it runs. Before, every job behind the same wrapper got the wrapper's name with a number.
+- A file a collector already reads (the Compose file, the crontab, the Caddyfile, n8n exports, manifests, Terraform state) is no longer read as the code of a job that names it. A deploy script that mentions `docker-compose.yml` used to get a `touches_candidate` for every URL in the Compose environment.
+- In a config file a job reads, a URL in a `description`, `title`, `summary`, `comment`, `notes`, `help`, `doc` or `about` value is text for people and no longer counts as a call.
+- A rejected model names the error class of a failed source (`source n8n failed (ValueError)`). The message itself stays out: it may quote the file.
+- An absolute glob in the config (`exports: /srv/n8n/*.json`) reads the files instead of failing the source.
+- With `proxy:` set on a host, the other nginx, Caddy, Traefik or HAProxy services of that host are plain services, not proxies whose routes are missing. The `proxy_routes_unread` blind spot now says so.
 - README: the redaction description no longer says that URL paths never reach the map. Evidence lines quote code; webhook paths, query strings and credentials are removed, other paths are not.
 
 ## [0.2.0] - 2026-12-04

@@ -256,3 +256,4 @@ class Job:
     enabled: bool
     code_root: str         # directory the job's relative paths and ~ resolve against
     path_map: dict[str, str] = field(default_factory=dict)  # runtime path prefix -> local directory
+    source_files: frozenset[str] = frozenset()  # resolved inputs a collector already reads: never this job's code

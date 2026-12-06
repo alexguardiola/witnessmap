@@ -12,6 +12,7 @@ Paths are relative to the config file. Every section is optional except `project
       caddyfile: Caddyfile        # reverse proxy routes (also `nginx: nginx.conf` or a conf.d directory;
                                   # Traefik labels are read from the Compose file itself)
       proxy: caddy                # optional: the Compose service that is the proxy, when the image does not say
+                                  # (with it set, other nginx/caddy services of the host are plain services)
       code_root: .                # where the code the jobs run lives (for the verifier)
       path_map: {/opt/lab: .}     # absolute paths in commands -> local copy of that code
   n8n:
@@ -68,6 +69,10 @@ TOP_KEYS = {"project", "hosts", "n8n", "powerplatform", "kubernetes", "terraform
             "externals", "people", "elements", "relations", "jobs", "hints", "accepted_drift", "invariants"}
 
 
+SOURCE_GLOBS = {"n8n": ("exports",), "powerplatform": ("inventory", "connectors"), "kubernetes": ("manifests",),
+                "terraform": ("state",)}
+
+
 class ConfigError(ValueError):
     pass
 
@@ -92,7 +97,29 @@ class Config:
     def resolve_path(self, value: str) -> Path:
         return (self.root / value).resolve()
 
+    def source_files(self) -> frozenset[str]:
+        """Resolved paths of the inputs the collectors read. A job that names one of them (a deploy script and its
+        Compose file) is not calling what that file describes; the collector already says what it means."""
+        out: set[Path] = set()
+        for spec in (self.section("hosts", {}) or {}).values():
+            for key in ("compose", "crontab", "caddyfile"):
+                if isinstance(spec, dict) and isinstance(spec.get(key), str):
+                    out.add(self.resolve_path(spec[key]))
+        for section, keys in SOURCE_GLOBS.items():
+            spec = self.section(section, {})
+            for key in keys:
+                value = spec.get(key) if isinstance(spec, dict) else None
+                for pattern in [value] if isinstance(value, str) else (value if isinstance(value, list) else []):
+                    try:
+                        out.update(p.resolve() for p in self.glob(str(pattern)))
+                    except (OSError, ValueError, NotImplementedError):
+                        continue
+        return frozenset(str(p) for p in out)
+
     def glob(self, pattern: str) -> list[Path]:
+        given = Path(pattern).expanduser()
+        if given.is_absolute():  # pathlib globs only relative patterns: glob from the anchor instead
+            return sorted(Path(given.anchor).glob(str(given.relative_to(given.anchor))))
         return sorted(self.root.glob(pattern))
 
 

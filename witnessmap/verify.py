@@ -34,6 +34,9 @@ _WEBHOOK = re.compile(r"/webhook(?:-test)?/([^\s'\"?#)\]}]+)")
 _DOCKER_VERBS = r"restart|exec|cp|stop|start|kill"
 _DOCKER = re.compile(rf"\bdocker(?:[ -]compose)?(?:\s+-\S+(?:\s+(?!(?:{_DOCKER_VERBS})\b)[^\s-]\S*)?)*\s+({_DOCKER_VERBS})\b(.*)")
 _VALUE_FLAGS = {"-u", "--user", "-w", "--workdir", "-e", "--env", "-f", "--file", "-p", "--project-name"}
+# Keys whose value is text for people. A URL there says what an entry is about, not what the job calls.
+_PROSE = re.compile(r"""^\s*(?:-\s*)?["']?(?:description|title|summary|comment|comments|note|notes|help|doc|docs|about)["']?\s*[:=]""",
+                    re.I)
 _STOP = re.compile(r"&&|\|\||[;|<>()`]")
 
 
@@ -312,6 +315,8 @@ def scan_job(job: Job) -> Scan:
     def add(candidates: list[Path], here: Path | None) -> None:
         for cand in candidates:
             ok = _usable(cand, bases)
+            if ok is not None and str(ok) in job.source_files:
+                return  # a collector reads this file; what it describes is not something this job calls
             if ok is not None:
                 if ok not in seen and len(seen) < MAX_FILES:
                     seen.add(ok)
@@ -417,7 +422,10 @@ def code_evidence(files: list[Path], commands: list[str], roots: list[Path], res
 
     for path in files:
         rel = next((str(path.relative_to(r)) for r in roots if path.is_relative_to(r)), path.name)
-        feed(rel, code_lines(_read(path)))
+        lines = code_lines(_read(path))
+        if path.suffix in CONFIG_SUFFIXES:
+            lines = [(number, code) for number, code in lines if not _PROSE.match(code)]
+        feed(rel, lines)
     feed("command", [(n, c) for n, c in enumerate((_strip_comment(c).strip() for c in commands), 1) if c])
     return out
 

@@ -29,6 +29,7 @@ class ComposeHost:
     services: dict[str, dict] = field(default_factory=dict)
     ids: dict[str, str] = field(default_factory=dict)       # service name -> element id
     local: dict[str, str] = field(default_factory=dict)     # name, container_name, hostname -> element id
+    proxy: str = ""                             # the service the config names as the proxy, when it is one of these
 
     @property
     def source(self) -> str:
@@ -45,7 +46,8 @@ def read(cfg: Config, host: str, spec: dict) -> ComposeHost:
     services = doc.get("services") if isinstance(doc, dict) else None
     if not isinstance(services, dict):
         raise ValueError(f"{Path(spec['compose']).name}: no `services` mapping")
-    return ComposeHost(host, spec["compose"], services)
+    named = str(spec.get("proxy") or "")
+    return ComposeHost(host, spec["compose"], services, proxy=named if named in services else "")
 
 
 def _ports(svc: dict) -> str:
@@ -68,6 +70,8 @@ def add_services(g: Graph, resolver: Resolver, ch: ComposeHost) -> int:
         eid = f"{ch.host}.{unique_id(ident(name), seen)}"
         image = str(svc.get("image") or "")
         kind = IMAGE_KINDS.get(image_name(image), "service")
+        if kind == "proxy" and ch.proxy and name != ch.proxy:
+            kind = "service"  # the config names the proxy: another nginx or caddy on this host only serves something
         g.add(eid, kind, str(name), ch.source, technology=image.split("@", 1)[0] or ("build" if svc.get("build") else ""),
               tags=["llm"] if kind == "llmgateway" else [],
               metadata={"ports": _ports(svc), "profiles": ", ".join(map(str, svc.get("profiles") or []))})

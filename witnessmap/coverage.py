@@ -54,7 +54,8 @@ def compute(cfg: Config, g: Graph, runtime: Stats | None, health: dict | None) -
             g.blind("calls_unknown", eid, "its own code is not read and nothing observed it: what it calls is unknown")
         if el["kind"] == "proxy" and not any(r["from"] == eid and r["kind"] == "routes" and r["verified"] in FACTS
                                              for r in g.relations):
-            g.blind("proxy_routes_unread", eid, "a reverse proxy with no routes read from its configuration")
+            g.blind("proxy_routes_unread", eid, "a reverse proxy with no routes read from its configuration "
+                    "(if it only serves files, name the real one with `proxy:` on its host)")
 
     skipped = {job for job, spec in cfg.section("jobs", {}).items() if (spec or {}).get("verify_skip")}
     unread = skipped | {d["item"] for d in g.drift if d["kind"] in UNREAD_CODE_DRIFT}

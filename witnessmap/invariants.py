@@ -11,6 +11,15 @@
 """
 from __future__ import annotations
 
+import re
+
+
+def _error_class(error) -> str:
+    """` (JSONDecodeError)` for `JSONDecodeError: ...`. Only the class: the message may quote the file it choked on,
+    and this text goes to the terminal and to rejected.json."""
+    m = re.match(r"^([A-Za-z_]\w*(?:Error|Exception|Warning))\b", str(error or ""))
+    return f" ({m.group(1)})" if m else ""
+
 
 def check_invariants(model: dict, rules: dict | None, previous: dict | None) -> list[str]:
     """Human-readable failures; an empty list means the model passes. Messages never quote source details."""
@@ -39,7 +48,7 @@ def check_invariants(model: dict, rules: dict | None, previous: dict | None) -> 
     if rules.get("sources_nonempty", True):
         for name, info in sorted((model.get("sources") or {}).items()):
             if not info.get("ok", True):
-                failures.append(f"source {name} failed")
+                failures.append(f"source {name} failed" + _error_class(info.get("error")))
             elif info.get("count") == 0:
                 failures.append(f"source {name} found nothing")
 
