@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
 ### Changed
 
 - Job ids change for cron jobs run through a wrapper: `lab.jobs.run_checked_2` becomes `lab.jobs.dump_db`. A `jobs:` entry keyed by the old id shows up as `job_config_unmatched` drift until it is renamed.

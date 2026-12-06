@@ -53,7 +53,7 @@ When the code, the documentation and the traffic disagree, you get **drift** ins
 You need Python 3.11+ and, for the site and the MCP server, Docker.
 
 ```bash
-git clone --branch v0.2.0 https://github.com/alexguardiola/witnessmap.git
+git clone --branch v0.2.1 https://github.com/alexguardiola/witnessmap.git
 cd witnessmap
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
