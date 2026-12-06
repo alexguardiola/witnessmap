@@ -141,7 +141,8 @@ class Config:
         outside the directory was put there by whoever runs the command, as was `out` itself."""
         if self.confine is None:
             return
-        given = Path(out).expanduser().absolute()  # not normalized: in `link/../out` the link must still be seen
+        # The path generate writes to, made absolute but not normalized: in `link/../out` the link must still be seen.
+        given = Path(out).absolute()
         steps = [given.parents[i] for i in range(len(given.parents) - 2, -1, -1)] + [given]
         links = [p for p in steps if p.is_symlink()]
         if given.is_dir() and not given.is_symlink():

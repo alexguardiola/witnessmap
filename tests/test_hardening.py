@@ -143,6 +143,16 @@ def test_a_confined_run_checks_the_output_path_before_dot_dot_is_collapsed(lab, 
     assert list(victim.iterdir()) == [victim / "nested"]
 
 
+def test_a_confined_run_checks_the_output_path_it_writes_to(lab, capsys, monkeypatch):
+    victim = lab.parent.parent / "victim"
+    victim.mkdir()
+    (lab / "~").symlink_to(victim, target_is_directory=True)
+    monkeypatch.chdir(lab)
+    assert main(["generate", "-c", "witnessmap.yaml", "-o", "~/out", "--confine", str(lab)]) == EXIT_USAGE
+    assert "~" in capsys.readouterr().err
+    assert list(victim.iterdir()) == []
+
+
 def test_a_confined_run_refuses_a_config_that_is_a_link_outside(lab, capsys):
     outside = lab.parent.parent / "elsewhere"
     shutil.copytree(lab, outside)
