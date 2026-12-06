@@ -60,6 +60,14 @@ def is_within(inner: str, outer: str) -> bool:
     return inner == outer or inner.startswith(outer + ".")
 
 
+def _rel_key(r: dict) -> tuple:
+    return r["from"], r["to"], r["kind"], r["title"]
+
+
+def _note_key(entry: dict) -> tuple:
+    return entry["kind"], entry["item"], entry["detail"]
+
+
 @dataclass
 class Graph:
     elements: dict[str, dict] = field(default_factory=dict)
@@ -68,6 +76,23 @@ class Graph:
     sources: dict[str, dict] = field(default_factory=dict)
     coverage: dict = field(default_factory=dict)
     blind_spots: list[dict] = field(default_factory=list)
+    _index: dict = field(default_factory=dict, init=False, repr=False, compare=False)
+
+    def _lookup(self, name: str, items: list[dict], key) -> dict:
+        """Entries of `items` grouped by `key`, so adding one is not a scan of all of them (a 40k-entry Compose
+        environment took 20 s). Rebuilt when someone replaced the list or added to it directly."""
+        cached = self._index.get(name)
+        if cached is None or cached[0] is not items or cached[1] != len(items):
+            groups: dict = {}
+            for item in items:
+                groups.setdefault(key(item), []).append(item)
+            cached = self._index[name] = [items, len(items), groups]
+        return cached[2]
+
+    def _added(self, name: str, item: dict, key) -> None:
+        cached = self._index[name]
+        cached[1] += 1
+        cached[2].setdefault(key(item), []).append(item)
 
     def add(self, element_id: str, kind: str, title: str, source: str, *, description: str = "",
             technology: str = "", tags=(), metadata: dict | None = None, links=()) -> dict:
@@ -99,27 +124,31 @@ class Graph:
             return None
         if verified not in TRUST:
             raise ValueError(f"verified must be one of {TRUST}, got {verified!r}")
-        for r in self.relations:
-            if (r["from"], r["to"], r["kind"], r["title"]) == (src, dst, kind, title):
-                if TRUST.index(verified) < TRUST.index(r["verified"]):
-                    r.update(verified=verified, evidence=evidence or r["evidence"], source=source)
-                return r
+        same = self._lookup("relations", self.relations, _rel_key).get((src, dst, kind, title))
+        if same:
+            r = same[0]
+            if TRUST.index(verified) < TRUST.index(r["verified"]):
+                r.update(verified=verified, evidence=evidence or r["evidence"], source=source)
+            return r
         r = {"from": src, "to": dst, "kind": kind, "title": title, "technology": technology, "source": source,
              "evidence": evidence, "verified": verified, "kind_proof": kind_proof, "runtime": None}
         self.relations.append(r)
+        self._added("relations", r, _rel_key)
         return r
 
     def note(self, kind: str, item: str, detail: str = "") -> None:
         """Record something the map could not place. Nothing is ever dropped silently."""
         entry = {"kind": kind, "item": item, "detail": detail, "accepted": None}
-        if entry not in self.drift:
+        if entry not in self._lookup("drift", self.drift, _note_key).get(_note_key(entry), ()):
             self.drift.append(entry)
+            self._added("drift", entry, _note_key)
 
     def blind(self, kind: str, item: str, detail: str = "") -> None:
         """Record something this run could not see at all, as opposed to drift, which it saw and could not place."""
         entry = {"kind": kind, "item": item, "detail": detail}
-        if entry not in self.blind_spots:
+        if entry not in self._lookup("blind", self.blind_spots, _note_key).get(_note_key(entry), ()):
             self.blind_spots.append(entry)
+            self._added("blind", entry, _note_key)
 
     def source(self, name: str, ok: bool, **info) -> None:
         self.sources[name] = {"ok": ok, **info}

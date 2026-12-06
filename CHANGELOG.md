@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- `witnessmap generate --confine DIR` reads no source outside `DIR`. A path, a glob or a symbolic link in the config that leads elsewhere fails that source with `PathOutsideRootError` and the model is rejected. Meant for a config someone else can change, as in CI.
+- `witnessmap generate --confine DIR` reads no source outside `DIR`. A path, a glob or a symbolic link in the config that leads elsewhere fails that source with `PathOutsideRootError` and the model is rejected. The output is not written through a symbolic link placed inside `DIR` (`out/model.json` linked to a file elsewhere would have been overwritten). Meant for a config someone else can change, as in CI.
 
 ### Changed
 
@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - A YAML file with nested aliases (the config, a Compose file, a Kubernetes manifest) no longer stalls the run: a document that expands to more than a million values is refused (`YamlTooLargeError`). Nine levels of nine aliases in a Compose `environment` took about 20 seconds before, and each further level nine times longer.
+- Large sources no longer slow the run quadratically: adding a relation, a drift entry or a blind spot was a scan of all the earlier ones. A Compose service with 40,000 environment entries took 20 seconds and now takes about one.
 
 ## [0.2.1] - 2026-12-06
 

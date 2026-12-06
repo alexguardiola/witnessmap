@@ -57,6 +57,7 @@ Paths are relative to the config file. Every section is optional except `project
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -119,7 +120,10 @@ class Config:
         for spec in (self.section("hosts", {}) or {}).values():
             for key in ("compose", "crontab", "caddyfile"):
                 if isinstance(spec, dict) and isinstance(spec.get(key), str):
-                    out.add(self.resolve_path(spec[key]))
+                    try:
+                        out.add(self.resolve_path(spec[key]))
+                    except (OSError, ValueError):  # that host's own collector reports it
+                        continue
         for section, keys in SOURCE_GLOBS.items():
             spec = self.section(section, {})
             for key in keys:
@@ -130,6 +134,24 @@ class Config:
                     except (OSError, ValueError, NotImplementedError):  # the collector reports it as a failed source
                         continue
         return frozenset(str(p) for p in out)
+
+    def check_output(self, out: str | Path) -> None:
+        """With --confine, refuse an output path that goes through a link someone placed inside the directory:
+        `out/model.json` linked to a file elsewhere would be read as the previous model and overwritten. A link
+        outside the directory was put there by whoever runs the command, as was `out` itself."""
+        if self.confine is None:
+            return
+        given = Path(os.path.abspath(out))
+        steps = [given.parents[i] for i in range(len(given.parents) - 2, -1, -1)] + [given]
+        links = [p for p in steps if p.is_symlink()]
+        if given.is_dir() and not given.is_symlink():
+            for top, dirs, files in os.walk(given):
+                links += [Path(top) / n for n in dirs + files if (Path(top) / n).is_symlink()]
+        for link in links:
+            where = link.parent.resolve()
+            if where.is_relative_to(self.confine):
+                shown = (where / link.name).relative_to(self.confine).as_posix()
+                raise ConfigError(f"--confine: {shown} is a symbolic link; the output is never written through one")
 
     def glob(self, pattern: str) -> list[Path]:
         given = Path(pattern).expanduser()

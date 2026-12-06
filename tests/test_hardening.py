@@ -110,6 +110,47 @@ def test_a_confined_run_does_not_copy_a_spec_that_is_a_link_outside(lab, capsys)
     assert not (lab / "out").exists()
 
 
+@pytest.mark.parametrize("name", ["model.json", "rejected.json", "report.html", "likec4"])
+def test_a_confined_run_does_not_write_through_a_link_in_the_output(lab, capsys, name):
+    victim = lab.parent.parent / "victim"
+    victim.mkdir()
+    (victim / "spec.c4").write_text("untouched")
+    (victim / "file").write_text("untouched")
+    (lab / "out").mkdir()
+    (lab / "out" / name).symlink_to(victim if name == "likec4" else victim / "file")
+    assert run(lab, "--confine", str(lab)) == EXIT_USAGE
+    assert f"out/{name}" in capsys.readouterr().err
+    assert (victim / "file").read_text() == "untouched" and (victim / "spec.c4").read_text() == "untouched"
+
+
+def test_a_confined_run_does_not_write_into_an_output_directory_that_is_a_link(lab, capsys):
+    victim = lab.parent.parent / "victim"
+    victim.mkdir()
+    (lab / "build").symlink_to(victim, target_is_directory=True)
+    assert main(["generate", "-c", str(lab / "witnessmap.yaml"), "-o", str(lab / "build" / "out"),
+                 "--confine", str(lab)]) == EXIT_USAGE
+    assert "build" in capsys.readouterr().err
+    assert list(victim.iterdir()) == []
+
+
+def test_a_confined_run_may_write_outside_when_the_command_line_says_so(lab, tmp_path):
+    out = tmp_path / "elsewhere-out"
+    assert main(["generate", "-c", str(lab / "witnessmap.yaml"), "-o", str(out), "--confine", str(lab)]) == EXIT_OK
+    assert (out / "model.json").is_file()
+
+
+def test_a_second_confined_run_over_its_own_output_works(lab):
+    assert run(lab, "--confine", str(lab)) == EXIT_OK
+    assert run(lab, "--confine", str(lab)) == EXIT_OK
+
+
+def test_one_outside_path_fails_only_its_own_source(lab):
+    edit(lab, "caddyfile: Caddyfile", "caddyfile: ../../Caddyfile")
+    assert run(lab, "--confine", str(lab)) == EXIT_REJECTED
+    sources = json.loads((lab / "out" / "rejected.json").read_text())["problems"]
+    assert [p for p in sources if "failed" in p] == ["source caddy:lab failed (PathOutsideRootError)"]
+
+
 def test_the_confine_directory_can_be_above_the_config(lab):
     outside = outside_exports(lab)
     edit(lab, "exports: n8n/*.json", f"exports: {outside}/*.json")

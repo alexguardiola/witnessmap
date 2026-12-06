@@ -55,6 +55,7 @@ def generate(args) -> int:
     from .verify import verify_jobs
 
     cfg = load(args.config, args.confine)
+    cfg.check_output(args.out)
     out = Path(args.out).resolve()
     spec_path = cfg.root / "spec.c4"
     spec = cfg.inside(spec_path).read_text(encoding="utf-8") if spec_path.exists() else default_spec()
