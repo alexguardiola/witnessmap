@@ -6,6 +6,7 @@ The collector only finds the jobs and the commands they run; the verifier reads 
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 from ..config import Config
@@ -17,6 +18,8 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*=")
 LEADING_CD = re.compile(r"^\s*(?:cd\s+\S+\s*&&\s*)+")
 SCRIPT = re.compile(r"\.(?:sh|py)$")
 EXEC_PREFIX = "-@+!:"
+SHELLS = {"bash", "sh", "zsh", "dash"}
+FLAG_VALUE = re.compile(r"^[A-Z0-9]+$")  # the value of a runner's flag: a signal name or a number (`timeout -s KILL`)
 # Commands that only run another command. `flock` and `sudo` take arguments of their own and are left alone.
 RUNNERS = {"bash", "sh", "zsh", "dash", "env", "nice", "ionice", "timeout", "nohup", "time", "exec", "command", "chronic"}
 RUNNER_ARG = re.compile(r"^(?:-.*|\d+(?:\.\d+)?[smhd]?)$")
@@ -27,9 +30,14 @@ REDIRECT = re.compile(r"^\d*[<>]")
 def job_name(command: str) -> str:
     """First .sh/.py script stem, else the last part of a `-m module`, else the first word that is a command.
 
-    `wrapper label -- command` is named after the command: the wrapper is how it runs, not what runs.
+    `wrapper label -- command` and `sh -c 'command'` are named after the command: the wrapper is how it runs,
+    not what runs.
     """
+    inner = _shell_c(command)
+    if inner:
+        return job_name(inner)
     tokens = [t.strip("'\"") for t in LEADING_CD.sub("", command).split()]
+    tokens = [t for t in tokens if t]
     if "--" in tokens and Path(tokens[0]).name not in RUNNERS:
         wrapped = tokens[tokens.index("--") + 1:]
         if wrapped and "/" in tokens[0] and not REDIRECT.match(wrapped[0]) and _is_command(wrapped):
@@ -40,11 +48,24 @@ def job_name(command: str) -> str:
     for flag, module in zip(tokens, tokens[1:]):
         if flag == "-m":
             return module.rsplit(".", 1)[-1]
-    for token in tokens:
-        if ASSIGNMENT.match(token) or Path(token).name in RUNNERS or RUNNER_ARG.match(token):
+    words = [t for t in tokens if not ASSIGNMENT.match(t)]
+    for before, token in zip([""] + words, words):
+        if Path(token).name in RUNNERS or RUNNER_ARG.match(token) or (before.startswith("-") and FLAG_VALUE.match(token)):
             continue
         return Path(token).name
-    return "job"
+    return Path(words[0]).name if words and not words[0].startswith("-") else "job"
+
+
+def _shell_c(command: str) -> str:
+    """The script of `sh -c '<script>'`, or "" when the command is not that."""
+    try:
+        tokens = shlex.split(LEADING_CD.sub("", command))
+    except ValueError:
+        return ""
+    for shell, flag, script in zip(tokens, tokens[1:], tokens[2:]):
+        if Path(shell).name in SHELLS and flag == "-c":
+            return script if script.strip() and script != command else ""
+    return ""
 
 
 def _is_command(tokens: list[str]) -> bool:
@@ -52,6 +73,8 @@ def _is_command(tokens: list[str]) -> bool:
     (`rsync -a -- /data /backup`). Only a guess from the shape: a path under a bin or scripts directory, a script,
     a relative path, a runner, or a single word."""
     first = tokens[0]
+    if first.startswith("-"):
+        return False
     if Path(first).name in RUNNERS or first.startswith(("./", "~/", "$")) or SCRIPT.search(first) or "-m" in tokens:
         return True
     return len(tokens) == 1 or bool(set(Path(first).parts[:-1]) & PROGRAM_DIRS)
@@ -69,7 +92,7 @@ def _add_job(cfg: Config, g: Graph, host: str, spec: dict, seen: set[str], name:
         g.note("job_without_touches", eid, "no `touches` declared; write `touches: []` for a job that touches nothing")
     path_map = {str(k): str(cfg.resolve_path(str(v))) for k, v in (spec.get("path_map") or {}).items()}
     return Job(eid, host, name, trigger, schedule, commands, True,
-               str(cfg.resolve_path(spec.get("code_root") or ".")), path_map, cfg.source_files())
+               str(cfg.resolve_path(spec.get("code_root") or ".")), path_map, cfg.source_files)
 
 
 def read_crontab(cfg: Config, g: Graph, host: str, spec: dict, seen: set[str]) -> list[Job]:

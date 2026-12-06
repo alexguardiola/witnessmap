@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import yaml
@@ -97,6 +98,7 @@ class Config:
     def resolve_path(self, value: str) -> Path:
         return (self.root / value).resolve()
 
+    @cached_property
     def source_files(self) -> frozenset[str]:
         """Resolved paths of the inputs the collectors read. A job that names one of them (a deploy script and its
         Compose file) is not calling what that file describes; the collector already says what it means."""

@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- A cron job run through a wrapper (`wrapper label -- command`, `nice`, `timeout`, `bash`) is named after the command it runs. Before, every job behind the same wrapper got the wrapper's name with a number.
+- A cron job run through a wrapper (`wrapper label -- command`, `nice`, `timeout -s KILL 10`, `bash`, `sh -c '...'`) is named after the command it runs. Before, every job behind the same wrapper got the wrapper's name with a number.
 - A file a collector already reads (the Compose file, the crontab, the Caddyfile, n8n exports, manifests, Terraform state) is no longer read as the code of a job that names it. A deploy script that mentions `docker-compose.yml` used to get a `touches_candidate` for every URL in the Compose environment.
 - In a config file a job reads, a URL in a `description`, `title`, `summary`, `comment`, `notes`, `help`, `doc` or `about` value is text for people and no longer counts as a call.
 - A rejected model names the error class of a failed source (`source n8n failed (ValueError)`). The message itself stays out: it may quote the file.

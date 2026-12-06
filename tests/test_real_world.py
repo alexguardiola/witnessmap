@@ -22,6 +22,14 @@ EXAMPLE = Path(__file__).parent.parent / "examples" / "acorn-lab"
     ("nice -n 10 /usr/local/bin/rotate-logs", "rotate-logs"),
     ("timeout 300 bash /opt/lab/bin/sync-media", "sync-media"),
     ("/usr/bin/rsync -a -- /data /backup", "rsync"),
+    ("timeout -s KILL 10 /usr/bin/prune-cache", "prune-cache"),
+    ("timeout -s KILL 10 prune-cache", "prune-cache"),
+    ("bash -c 'cd /opt/lab && ./bin/rebuild-index --fast'", "rebuild-index"),
+    ("/bin/sh -c \"/opt/lab/bin/rotate\"", "rotate"),
+    ("/opt/lab/bin/run-checked label -- \"\"", "run-checked"),
+    ("timeout", "timeout"),
+    ("nice", "nice"),
+    ("/opt/lab/bin/run-checked -- --", "run-checked"),
 ])
 def test_a_wrapped_command_is_named_after_what_it_runs(command, name):
     assert job_name(command) == name
@@ -159,3 +167,12 @@ def test_without_a_named_proxy_every_web_server_image_stays_a_proxy(tmp_path):
     assert {g.elements[e]["kind"] for e in ("lab.edge", "lab.docs", "lab.static")} == {"proxy"}
     spots = [b for b in g.blind_spots if b["kind"] == "proxy_routes_unread"]
     assert len(spots) == 3 and all("proxy:" in b["detail"] for b in spots)
+
+
+def test_the_source_file_list_is_computed_once_per_config(tmp_path, monkeypatch):
+    cfg = load(write(tmp_path / "witnessmap.yaml", "project: once\nn8n: {service: lab.n8n, exports: 'n8n/*.json'}\n"))
+    calls = []
+    real = type(cfg).glob
+    monkeypatch.setattr(type(cfg), "glob", lambda self, pattern: calls.append(pattern) or real(self, pattern))
+    assert cfg.source_files == cfg.source_files
+    assert calls == ["n8n/*.json"]
